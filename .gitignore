@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+build_pkg_stage/
+vendor/mihomo
+*.deb
+*.deb.sha256

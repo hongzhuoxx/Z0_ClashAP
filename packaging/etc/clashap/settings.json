@@ -1,0 +1,15 @@
+{
+  "ap_ssid": "CardputerAP",
+  "ap_password": "cardputer",
+  "ap_interface": "wlan0",
+  "ap_con_name": "ClashAP",
+  "ap_ip": "10.42.0.1",
+  "sub_url": "",
+  "sub_updated_at": "",
+  "api_host": "127.0.0.1",
+  "api_port": 9090,
+  "api_secret": "",
+  "web_port": 8088,
+  "mixed_port": 7890,
+  "mode": "rule"
+}

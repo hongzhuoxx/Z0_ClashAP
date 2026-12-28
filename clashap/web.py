@@ -1,0 +1,437 @@
+"""Lightweight mobile-friendly Chinese Web Management UI for ClashAP (port 8088)."""
+
+from __future__ import annotations
+
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import urlparse
+
+from .api import MihomoAPI, format_speed
+from .config import load_settings, read_user_config, save_settings, write_user_config
+from .system import (
+    get_status,
+    is_ap_running,
+    is_vpn_running,
+    reload_vpn,
+    start_ap,
+    start_vpn,
+    stop_ap,
+    stop_vpn,
+    update_subscription,
+)
+
+HTML_PAGE = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>ClashAP · Cardputer Zero 软路由管理</title>
+<style>
+  :root {
+    --bg: #0b1120; --card: #131c31; --border: #24324d;
+    --text: #e2e8f0; --muted: #94a3b8;
+    --green: #10b981; --blue: #38bdf8; --indigo: #6366f1; --red: #ef4444; --amber: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5; padding: 14px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: 0.3px; }
+  .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; font-weight: 600; background: #1e293b; color: var(--muted); }
+  .badge.on { background: rgba(16,185,129,.18); color: var(--green); }
+  .badge.ap { background: rgba(56,189,248,.18); color: var(--blue); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; margin-bottom: 12px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 10px 0; color: #f8fafc; display: flex; justify-content: space-between; align-items: center; }
+  .kv { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin: 4px 0; }
+  .kv strong { color: var(--text); font-weight: 600; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  button {
+    border: 0; border-radius: 8px; padding: 9px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; background: #1e293b; color: var(--text); transition: opacity .15s;
+  }
+  button:hover { opacity: .9; }
+  button.primary { background: var(--indigo); color: #fff; }
+  button.green { background: var(--green); color: #052e16; }
+  button.blue { background: var(--blue); color: #082f49; }
+  button.danger { background: rgba(239,68,68,.2); color: #fca5a5; border: 1px solid rgba(239,68,68,.35); }
+  button.active { outline: 2px solid var(--blue); background: rgba(56,189,248,.2); color: var(--blue); }
+  input, textarea, select {
+    width: 100%; background: #0f172a; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 10px; font-size: 13px; font-family: inherit; margin-top: 6px;
+  }
+  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 150px; }
+  label { font-size: 12px; color: var(--muted); display: block; margin-top: 8px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    background: #1e293b; color: #f8fafc; border: 1px solid var(--blue);
+    padding: 9px 16px; border-radius: 999px; font-size: 13px; display: none; z-index: 99;
+    box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  }
+  .nodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+  .node {
+    background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+    font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+  }
+  .node.sel { border-color: var(--green); background: rgba(16,185,129,.12); }
+  .delay { font-size: 11px; color: var(--muted); margin-left: 6px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ClashAP · Cardputer Zero</h1>
+    <div>
+      <span id="vpnBadge" class="badge">VPN 关闭</span>
+      <span id="apBadge" class="badge">AP 关闭</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Clash Meta 代理 <span id="speed" style="font-size:12px;color:var(--blue)">↑0B ↓0B</span></h2>
+      <div class="kv"><span>当前模式</span><strong id="modeText">-</strong></div>
+      <div class="kv"><span>订阅状态</span><strong id="subText">-</strong></div>
+      <div class="row">
+        <button class="green" onclick="post('/api/vpn',{action:'on'})">开启代理</button>
+        <button class="danger" onclick="post('/api/vpn',{action:'off'})">关闭</button>
+        <button onclick="post('/api/vpn',{action:'reload'})">重载配置</button>
+      </div>
+      <div class="row">
+        <button id="m-rule" onclick="post('/api/mode',{mode:'rule'})">规则 Rule</button>
+        <button id="m-global" onclick="post('/api/mode',{mode:'global'})">全局 Global</button>
+        <button id="m-direct" onclick="post('/api/mode',{mode:'direct'})">直连 Direct</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Wi-Fi 热点 (AP)</h2>
+      <div class="kv"><span>热点名称</span><strong id="ssidText">-</strong></div>
+      <div class="kv"><span>热点 IP / 上行</span><strong id="netText">-</strong></div>
+      <div class="kv"><span>已连接设备</span><strong id="clientsText">0 台</strong></div>
+      <div class="row">
+        <button class="blue" onclick="post('/api/ap',{action:'on'})">开启热点</button>
+        <button class="danger" onclick="post('/api/ap',{action:'off'})">关闭热点</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>订阅链接导入</h2>
+    <label>Clash Meta / mihomo 订阅链接 (URL)</label>
+    <input id="subUrl" type="url" placeholder="https://your-airport.example/api/v1/client/subscribe?token=..." />
+    <div class="row">
+      <button class="primary" onclick="updateSub()">下载并应用订阅</button>
+    </div>
+  </div>
+
+  <div class="card" id="nodesCard" style="display:none">
+    <h2>节点切换 <select id="groupSel" style="width:auto;margin:0;padding:4px 8px" onchange="renderNodes()"></select></h2>
+    <div id="nodesList" class="nodes"></div>
+  </div>
+
+  <div class="card">
+    <h2>Wi-Fi 热点设置</h2>
+    <label>热点名称 (SSID)</label>
+    <input id="apSsid" type="text" placeholder="CardputerAP" />
+    <label>热点密码 (WPA2，至少 8 位)</label>
+    <input id="apPass" type="text" placeholder="cardputer" />
+    <div class="row">
+      <button class="primary" onclick="saveAp()">保存热点设置</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>手动粘贴 / 编辑 user_config.yaml</h2>
+    <textarea id="yamlBox" placeholder="直接粘贴 Clash Meta YAML 配置..."></textarea>
+    <div class="row">
+      <button class="primary" onclick="saveYaml()">保存并应用 YAML</button>
+      <button onclick="loadYaml()">读取当前配置</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let groupsData = [];
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window._t);
+  window._t = setTimeout(() => el.style.display = 'none', 3200);
+}
+async function post(url, body) {
+  toast('处理中...');
+  try {
+    const r = await fetch(url, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body || {})
+    });
+    const d = await r.json();
+    toast(d.message || (d.ok ? '操作成功' : '操作失败'));
+    await refresh();
+  } catch (e) { toast('请求失败: ' + e); }
+}
+async function updateSub() {
+  const url = document.getElementById('subUrl').value.trim();
+  if (!url) return toast('请先输入订阅链接');
+  await post('/api/subscription', {url});
+}
+async function saveAp() {
+  const ap_ssid = document.getElementById('apSsid').value.trim();
+  const ap_password = document.getElementById('apPass').value.trim();
+  if (ap_password.length < 8) return toast('密码至少需要 8 位字符');
+  await post('/api/settings', {ap_ssid, ap_password});
+}
+async function loadYaml() {
+  const r = await fetch('/api/yaml');
+  const d = await r.json();
+  document.getElementById('yamlBox').value = d.yaml || '';
+  toast('已加载当前配置');
+}
+async function saveYaml() {
+  const yaml = document.getElementById('yamlBox').value;
+  await post('/api/yaml', {yaml});
+}
+function renderNodes() {
+  const sel = document.getElementById('groupSel');
+  const idx = parseInt(sel.value || '0', 10);
+  const g = groupsData[idx];
+  const box = document.getElementById('nodesList');
+  box.innerHTML = '';
+  if (!g) return;
+  for (const n of g.nodes) {
+    const div = document.createElement('div');
+    div.className = 'node' + (n.name === g.now ? ' sel' : '');
+    const dTxt = n.delay > 0 ? (n.delay + 'ms') : (n.delay === 0 ? '超时' : '');
+    div.innerHTML = '<span>' + n.name + '</span><span class="delay">' + dTxt + '</span>';
+    div.onclick = () => post('/api/select', {group: g.name, name: n.name});
+    box.appendChild(div);
+  }
+}
+async function refresh() {
+  try {
+    const r = await fetch('/api/status');
+    const s = await r.json();
+    const vb = document.getElementById('vpnBadge');
+    vb.textContent = s.vpn_on ? 'VPN 运行中' : 'VPN 关闭';
+    vb.className = 'badge' + (s.vpn_on ? ' on' : '');
+    const ab = document.getElementById('apBadge');
+    ab.textContent = s.ap_on ? 'AP 运行中' : 'AP 关闭';
+    ab.className = 'badge' + (s.ap_on ? ' ap' : '');
+    document.getElementById('speed').textContent = '↑' + s.up_text + ' ↓' + s.down_text;
+    document.getElementById('modeText').textContent = s.mode.toUpperCase();
+    document.getElementById('subText').textContent = s.has_user_config ? (s.sub_updated_at || '已导入本地配置') : '未导入订阅';
+    document.getElementById('ssidText').textContent = s.ap_ssid;
+    document.getElementById('netText').textContent = s.ap_ip + ' / ' + s.upstream;
+    document.getElementById('clientsText').textContent = s.ap_clients + ' 台';
+    ['rule','global','direct'].forEach(m => {
+      document.getElementById('m-' + m).className = (s.mode === m) ? 'active' : '';
+    });
+    if (!document.getElementById('subUrl').value && s.sub_url) document.getElementById('subUrl').value = s.sub_url;
+    if (!document.getElementById('apSsid').value) document.getElementById('apSsid').value = s.ap_ssid;
+    if (!document.getElementById('apPass').value) document.getElementById('apPass').value = s.ap_password;
+
+    if (s.vpn_on) {
+      const pr = await fetch('/api/proxies');
+      const pd = await pr.json();
+      groupsData = pd.groups || [];
+      const card = document.getElementById('nodesCard');
+      if (groupsData.length > 0) {
+        card.style.display = 'block';
+        const sel = document.getElementById('groupSel');
+        const cur = sel.value || '0';
+        sel.innerHTML = groupsData.map((g, i) => '<option value="'+i+'">'+g.name+' ('+g.now+')</option>').join('');
+        sel.value = Math.min(parseInt(cur, 10) || 0, groupsData.length - 1);
+        renderNodes();
+      } else {
+        card.style.display = 'none';
+      }
+    } else {
+      document.getElementById('nodesCard').style.display = 'none';
+    }
+  } catch (e) {}
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
+"""
+
+
+class ClashAPWebHandler(BaseHTTPRequestHandler):
+    def log_message(self, fmt: str, *args: Any) -> None:
+        return
+
+    def _send_json(self, code: int, obj: Any) -> None:
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        if length <= 0 or length > 4 * 1024 * 1024:
+            return {}
+        raw = self.rfile.read(length).decode("utf-8", errors="replace")
+        try:
+            data = json.loads(raw)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def do_GET(self) -> None:
+        path = urlparse(self.path).path
+        if path == "/" or path == "/index.html":
+            body = HTML_PAGE.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/api/status":
+            st = get_status()
+            st["up_text"] = format_speed(int(st.get("up_bps", 0)))
+            st["down_text"] = format_speed(int(st.get("down_bps", 0)))
+            self._send_json(200, st)
+            return
+
+        if path == "/api/proxies":
+            settings = load_settings()
+            api = MihomoAPI(
+                host=str(settings.get("api_host", "127.0.0.1")),
+                port=int(settings.get("api_port", 9090)),
+                secret=str(settings.get("api_secret", "")),
+            )
+            self._send_json(200, {"groups": api.get_selector_groups()})
+            return
+
+        if path == "/api/yaml":
+            self._send_json(200, {"yaml": read_user_config()})
+            return
+
+        self._send_json(404, {"ok": False, "message": "Not Found"})
+
+    def do_POST(self) -> None:
+        path = urlparse(self.path).path
+        data = self._read_json()
+
+        if path == "/api/vpn":
+            act = str(data.get("action", "toggle"))
+            if act == "on":
+                ok, msg = start_vpn()
+            elif act == "off":
+                ok, msg = stop_vpn()
+            elif act == "reload":
+                ok, msg = reload_vpn()
+            else:
+                ok, msg = stop_vpn() if is_vpn_running() else start_vpn()
+            self._send_json(200 if ok else 500, {"ok": ok, "message": msg})
+            return
+
+        if path == "/api/ap":
+            act = str(data.get("action", "toggle"))
+            if act == "on":
+                ok, msg = start_ap()
+            elif act == "off":
+                ok, msg = stop_ap()
+            else:
+                ok, msg = stop_ap() if is_ap_running() else start_ap()
+            self._send_json(200 if ok else 500, {"ok": ok, "message": msg})
+            return
+
+        if path == "/api/mode":
+            mode = str(data.get("mode", "rule")).lower()
+            if mode not in ("rule", "global", "direct"):
+                self._send_json(400, {"ok": False, "message": "无效模式"})
+                return
+            settings = save_settings({"mode": mode})
+            if is_vpn_running():
+                api = MihomoAPI(
+                    host=str(settings.get("api_host", "127.0.0.1")),
+                    port=int(settings.get("api_port", 9090)),
+                    secret=str(settings.get("api_secret", "")),
+                )
+                api.set_mode(mode)
+            self._send_json(200, {"ok": True, "message": f"代理模式已切换为 {mode.upper()}"})
+            return
+
+        if path == "/api/subscription":
+            url = str(data.get("url", "")).strip()
+            ok, msg = update_subscription(url)
+            self._send_json(200 if ok else 400, {"ok": ok, "message": msg})
+            return
+
+        if path == "/api/settings":
+            ssid = str(data.get("ap_ssid", "")).strip()
+            pwd = str(data.get("ap_password", "")).strip()
+            if not ssid:
+                self._send_json(400, {"ok": False, "message": "热点名称不能为空"})
+                return
+            if len(pwd) < 8:
+                self._send_json(400, {"ok": False, "message": "热点密码至少 8 位"})
+                return
+            save_settings({"ap_ssid": ssid, "ap_password": pwd})
+            if is_ap_running():
+                ok, msg = start_ap()
+                self._send_json(200 if ok else 500, {"ok": ok, "message": f"设置已保存；{msg}"})
+                return
+            self._send_json(200, {"ok": True, "message": "热点设置已保存"})
+            return
+
+        if path == "/api/yaml":
+            yaml_text = str(data.get("yaml", ""))
+            try:
+                write_user_config(yaml_text)
+                ok, msg = reload_vpn()
+                self._send_json(200 if ok else 500, {"ok": ok, "message": f"YAML 已保存；{msg}"})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "message": f"YAML 无效: {exc}"})
+            return
+
+        if path == "/api/select":
+            group = str(data.get("group", ""))
+            name = str(data.get("name", ""))
+            settings = load_settings()
+            api = MihomoAPI(
+                host=str(settings.get("api_host", "127.0.0.1")),
+                port=int(settings.get("api_port", 9090)),
+                secret=str(settings.get("api_secret", "")),
+            )
+            ok = api.select_proxy(group, name)
+            self._send_json(200 if ok else 500, {"ok": ok, "message": f"已切换到 {name}" if ok else "切换节点失败"})
+            return
+
+        self._send_json(404, {"ok": False, "message": "Not Found"})
+
+
+def run_server(host: str = "0.0.0.0", port: int | None = None) -> None:
+    settings = load_settings()
+    listen_port = int(port or settings.get("web_port", 8088))
+    server = ThreadingHTTPServer((host, listen_port), ClashAPWebHandler)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    p = int(sys.argv[1]) if len(sys.argv) > 1 else None
+    run_server(port=p)
