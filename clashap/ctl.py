@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_st = sub.add_parser("status", help="Show overall status")
     sub.add_parser("ips", help="Show local IPs and connected AP clients")
+    sub.add_parser("nodes", help="List proxy groups and node counts")
     p_st.add_argument("--json", action="store_true", dest="as_json")
 
     args = parser.parse_args(argv)
@@ -114,6 +115,21 @@ def main(argv: list[str] | None = None) -> int:
         for c in clients:
             name = c.get("hostname") or "-"
             print(f"  {c.get('ip') or '-':<15}  {name:<20}  {c.get('mac', '')}")
+        return 0
+
+    if args.cmd == "nodes":
+        from .nodes import get_groups
+        from .system import is_vpn_running
+        settings = load_settings()
+        api = MihomoAPI(
+            host=str(settings.get("api_host", "127.0.0.1")),
+            port=int(settings.get("api_port", 9090)),
+            secret=str(settings.get("api_secret", "")),
+        )
+        res = get_groups(api, is_vpn_running())
+        print(f"source: {res['source']}  vpn: {'on' if is_vpn_running() else 'off'}  groups: {len(res['groups'])}")
+        for g in res["groups"]:
+            print(f"  [{g.get('type', '')}] {g['name']}: {len(g['nodes'])} nodes, now={g.get('now', '')}")
         return 0
 
     if args.cmd == "status":

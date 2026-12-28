@@ -9,7 +9,8 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .api import MihomoAPI, format_speed
-from .config import load_settings, read_user_config, save_settings, write_user_config
+from .config import has_user_config, load_settings, read_user_config, save_settings, write_user_config
+from .nodes import get_groups
 from .system import (
     get_status,
     is_ap_running,
@@ -151,8 +152,14 @@ HTML_PAGE = """<!DOCTYPE html>
     </div>
   </div>
 
-  <div class="card" id="nodesCard" style="display:none">
-    <h2>节点切换 <select id="groupSel" style="width:auto;margin:0;padding:4px 8px" onchange="renderNodes()"></select></h2>
+  <div class="card" id="nodesCard">
+    <h2>节点选择与测速 <span id="nodesSrc" style="font-size:12px;color:var(--muted)"></span></h2>
+    <div id="nodesNotice" style="font-size:12px;color:var(--amber);margin-bottom:6px"></div>
+    <div class="row" style="margin-top:0">
+      <select id="groupSel" style="width:auto;margin:0;padding:6px 8px" onchange="onGroupChange()"></select>
+      <button onclick="testAll()">测试本组延迟</button>
+      <button class="green" id="startVpnBtn" style="display:none" onclick="post('/api/vpn',{action:'on'})">启动 Clash Meta</button>
+    </div>
     <div id="nodesList" class="nodes"></div>
   </div>
 
@@ -224,21 +231,92 @@ async function saveYaml() {
   const yaml = document.getElementById('yamlBox').value;
   await post('/api/yaml', {yaml});
 }
+let selectedGroup = null;
+let vpnOn = false;
+let testingAll = false;
+const localDelays = {};
+function onGroupChange() {
+  selectedGroup = document.getElementById('groupSel').value;
+  renderNodes();
+}
+function delayText(n) {
+  const d = (n.name in localDelays) ? localDelays[n.name] : n.delay;
+  if (d === undefined || d === null) return '';
+  return d > 0 ? (d + 'ms') : '超时';
+}
 function renderNodes() {
   const sel = document.getElementById('groupSel');
-  const idx = parseInt(sel.value || '0', 10);
-  const g = groupsData[idx];
+  const g = groupsData.find(x => x.name === sel.value) || groupsData[0];
   const box = document.getElementById('nodesList');
   box.innerHTML = '';
   if (!g) return;
   for (const n of g.nodes) {
     const div = document.createElement('div');
     div.className = 'node' + (n.name === g.now ? ' sel' : '');
-    const dTxt = n.delay > 0 ? (n.delay + 'ms') : (n.delay === 0 ? '超时' : '');
-    div.innerHTML = '<span>' + n.name + '</span><span class="delay">' + dTxt + '</span>';
-    div.onclick = () => post('/api/select', {group: g.name, name: n.name});
+    const left = document.createElement('span');
+    left.textContent = n.name + (n.name === g.now ? ' ✓' : '');
+    const right = document.createElement('span');
+    right.className = 'delay';
+    right.textContent = delayText(n);
+    div.appendChild(left);
+    div.appendChild(right);
+    div.title = n.type || '';
+    div.onclick = async () => {
+      if (!vpnOn) return toast('请先启动 Clash Meta 再切换节点');
+      if (g.selectable === false) return toast('该组为自动选择组，请切换到手动选择组');
+      if (n.name.startsWith('[provider]')) return;
+      await post('/api/select', {group: g.name, name: n.name});
+      await loadNodes();
+    };
     box.appendChild(div);
   }
+}
+async function loadNodes() {
+  const pr = await fetch('/api/proxies');
+  const pd = await pr.json();
+  groupsData = pd.groups || [];
+  vpnOn = !!pd.vpn_on;
+  const src = document.getElementById('nodesSrc');
+  const notice = document.getElementById('nodesNotice');
+  const startBtn = document.getElementById('startVpnBtn');
+  src.textContent = pd.source === 'live' ? '实时' : (pd.source === 'config' ? '来自订阅配置' : '');
+  startBtn.style.display = vpnOn ? 'none' : '';
+  if (!groupsData.length) {
+    notice.textContent = pd.has_user_config ? '订阅中没有解析到节点，请检查订阅内容后重新更新' : '尚未导入订阅，请先在上方填写订阅链接';
+  } else if (!vpnOn) {
+    notice.textContent = 'Clash Meta 未启动：以下为订阅配置中的节点，启动后即可切换与测速';
+  } else {
+    notice.textContent = '';
+  }
+  const sel = document.getElementById('groupSel');
+  const prev = selectedGroup || sel.value;
+  sel.innerHTML = groupsData.map(g => {
+    const tag = g.selectable === false ? ' [自动]' : '';
+    return '<option value="' + esc(g.name) + '">' + esc(g.name) + tag + (g.now ? ' → ' + esc(g.now) : '') + ' (' + g.nodes.length + ')</option>';
+  }).join('');
+  if (prev && groupsData.some(g => g.name === prev)) sel.value = prev;
+  selectedGroup = sel.value;
+  renderNodes();
+}
+async function testAll() {
+  if (testingAll) return;
+  if (!vpnOn) return toast('请先启动 Clash Meta 再测速');
+  const sel = document.getElementById('groupSel');
+  const g = groupsData.find(x => x.name === sel.value) || groupsData[0];
+  if (!g) return;
+  testingAll = true;
+  toast('正在测试 ' + g.nodes.length + ' 个节点...');
+  try {
+    const r = await fetch('/api/delay', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({names: g.nodes.map(n => n.name).filter(n => !n.startsWith('[provider]'))})
+    });
+    const d = await r.json();
+    Object.assign(localDelays, d.delays || {});
+    renderNodes();
+    toast('测速完成');
+  } catch (e) { toast('测速失败: ' + e); }
+  testingAll = false;
 }
 async function refresh() {
   try {
@@ -284,24 +362,7 @@ async function refresh() {
       ).join('');
     }
 
-    if (s.vpn_on) {
-      const pr = await fetch('/api/proxies');
-      const pd = await pr.json();
-      groupsData = pd.groups || [];
-      const card = document.getElementById('nodesCard');
-      if (groupsData.length > 0) {
-        card.style.display = 'block';
-        const sel = document.getElementById('groupSel');
-        const cur = sel.value || '0';
-        sel.innerHTML = groupsData.map((g, i) => '<option value="'+i+'">'+g.name+' ('+g.now+')</option>').join('');
-        sel.value = Math.min(parseInt(cur, 10) || 0, groupsData.length - 1);
-        renderNodes();
-      } else {
-        card.style.display = 'none';
-      }
-    } else {
-      document.getElementById('nodesCard').style.display = 'none';
-    }
+    await loadNodes();
   } catch (e) {}
 }
 refresh();
@@ -360,7 +421,10 @@ class ClashAPWebHandler(BaseHTTPRequestHandler):
                 port=int(settings.get("api_port", 9090)),
                 secret=str(settings.get("api_secret", "")),
             )
-            self._send_json(200, {"groups": api.get_selector_groups()})
+            res = get_groups(api, is_vpn_running())
+            res["vpn_on"] = is_vpn_running()
+            res["has_user_config"] = has_user_config()
+            self._send_json(200, res)
             return
 
         if path == "/api/yaml":
@@ -444,6 +508,30 @@ class ClashAPWebHandler(BaseHTTPRequestHandler):
                 self._send_json(200 if ok else 500, {"ok": ok, "message": f"YAML 已保存；{msg}"})
             except Exception as exc:
                 self._send_json(400, {"ok": False, "message": f"YAML 无效: {exc}"})
+            return
+
+        if path == "/api/delay":
+            names = data.get("names") or []
+            if not isinstance(names, list):
+                names = []
+            names = [str(n) for n in names][:200]
+            settings = load_settings()
+            api = MihomoAPI(
+                host=str(settings.get("api_host", "127.0.0.1")),
+                port=int(settings.get("api_port", 9090)),
+                secret=str(settings.get("api_secret", "")),
+            )
+            delays: dict[str, int] = {}
+            from concurrent.futures import ThreadPoolExecutor
+
+            def _one(n: str) -> tuple[str, int]:
+                return n, api.test_delay(n)
+
+            if names:
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    for n, ms in pool.map(_one, names):
+                        delays[n] = ms
+            self._send_json(200, {"ok": True, "delays": delays})
             return
 
         if path == "/api/select":

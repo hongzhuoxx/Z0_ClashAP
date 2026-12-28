@@ -168,9 +168,9 @@ def build_managed_overrides(settings: dict[str, Any]) -> dict[str, Any]:
             "dns-hijack": ["any:53", "tcp://any:53"],
         },
     }
-    secret = str(settings.get("api_secret", "")).strip()
-    if secret:
-        overrides["secret"] = secret
+    # Always manage the API secret (empty by default) so a secret baked into a
+    # subscription cannot lock ClashAP's own UI / Web UI out of 127.0.0.1:9090.
+    overrides["secret"] = str(settings.get("api_secret", "") or "").strip()
     return overrides
 
 
@@ -269,22 +269,315 @@ def generate_runtime_config(settings: dict[str, Any] | None = None) -> Path:
     return RUNTIME_CONFIG_PATH
 
 
+SUBSCRIPTION_USER_AGENTS = (
+    "clash.meta/v1.19.36",
+    "clash-meta",
+    "ClashMeta/1.19.36 mihomo",
+    "ClashforWindows/0.20.39",
+)
+
+
+def _try_b64_decode(text: str) -> str | None:
+    import base64
+
+    compact = "".join(text.split())
+    if not compact or len(compact) < 8:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9+/=_-]+", compact):
+        return None
+    compact = compact.replace("-", "+").replace("_", "/")
+    compact += "=" * (-len(compact) % 4)
+    try:
+        raw = base64.b64decode(compact, validate=False)
+        return raw.decode("utf-8", errors="strict")
+    except Exception:
+        return None
+
+
+SHARE_LINK_SCHEMES = (
+    "ss://", "ssr://", "vmess://", "vless://", "trojan://", "hysteria://", "hysteria2://",
+    "hy2://", "tuic://", "wireguard://", "wg://", "socks5://", "http://", "https://", "anytls://",
+)
+
+
+def _b64_str(data: str) -> str:
+    import base64
+
+    data = data.strip().replace("-", "+").replace("_", "/")
+    data += "=" * (-len(data) % 4)
+    return base64.b64decode(data).decode("utf-8", errors="replace")
+
+
+def _parse_share_link(link: str) -> dict[str, Any] | None:
+    """Convert a share link (ss/vmess/vless/trojan/hysteria2/tuic) into a mihomo proxy dict."""
+    from urllib.parse import parse_qs, unquote, urlsplit
+
+    link = link.strip()
+    try:
+        if link.startswith("vmess://"):
+            import json as _json
+
+            info = _json.loads(_b64_str(link[len("vmess://"):]))
+            name = str(info.get("ps") or info.get("name") or info.get("add"))
+            proxy: dict[str, Any] = {
+                "name": name,
+                "type": "vmess",
+                "server": str(info.get("add")),
+                "port": int(info.get("port")),
+                "uuid": str(info.get("id")),
+                "alterId": int(info.get("aid") or 0),
+                "cipher": str(info.get("scy") or "auto"),
+                "udp": True,
+            }
+            net = str(info.get("net") or "tcp")
+            if net and net != "tcp":
+                proxy["network"] = net
+            if str(info.get("tls") or "").lower() in ("tls", "true", "1"):
+                proxy["tls"] = True
+                if info.get("sni"):
+                    proxy["servername"] = str(info["sni"])
+            if net == "ws":
+                ws: dict[str, Any] = {}
+                if info.get("path"):
+                    ws["path"] = str(info["path"])
+                if info.get("host"):
+                    ws["headers"] = {"Host": str(info["host"])}
+                proxy["ws-opts"] = ws
+            elif net == "grpc" and info.get("path"):
+                proxy["grpc-opts"] = {"grpc-service-name": str(info["path"])}
+            return proxy
+
+        if link.startswith("ss://"):
+            body = link[len("ss://"):]
+            name = ""
+            if "#" in body:
+                body, frag = body.split("#", 1)
+                name = unquote(frag)
+            plugin = ""
+            if "?" in body:
+                body, query = body.split("?", 1)
+                plugin = parse_qs(query).get("plugin", [""])[0]
+            if "@" in body:
+                userinfo, hostport = body.rsplit("@", 1)
+                if ":" not in unquote(userinfo):
+                    userinfo = _b64_str(userinfo)
+                else:
+                    userinfo = unquote(userinfo)
+            else:
+                decoded = _b64_str(body)
+                userinfo, hostport = decoded.rsplit("@", 1)
+            method, password = userinfo.split(":", 1)
+            hostport = hostport.rstrip("/")
+            host, port = hostport.rsplit(":", 1)
+            host = host.strip("[]")
+            proxy = {
+                "name": name or f"{host}:{port}",
+                "type": "ss",
+                "server": host,
+                "port": int(port),
+                "cipher": method,
+                "password": password,
+                "udp": True,
+            }
+            if plugin:
+                pname, _, popts = plugin.partition(";")
+                if pname in ("obfs-local", "simple-obfs", "obfs"):
+                    proxy["plugin"] = "obfs"
+                    opts: dict[str, Any] = {}
+                    for kv in popts.split(";"):
+                        k, _, v = kv.partition("=")
+                        if k == "obfs":
+                            opts["mode"] = v
+                        elif k == "obfs-host":
+                            opts["host"] = v
+                    proxy["plugin-opts"] = opts
+            return proxy
+
+        if link.startswith(("vless://", "trojan://", "hysteria2://", "hy2://", "tuic://")):
+            u = urlsplit(link)
+            scheme = u.scheme
+            name = unquote(u.fragment) if u.fragment else f"{u.hostname}:{u.port}"
+            q = {k: v[-1] for k, v in parse_qs(u.query).items()}
+            host = u.hostname or ""
+            port = int(u.port or 443)
+            user = unquote(u.username or "")
+            if scheme == "trojan":
+                proxy = {"name": name, "type": "trojan", "server": host, "port": port, "password": user, "udp": True}
+                if q.get("sni"):
+                    proxy["sni"] = q["sni"]
+            elif scheme == "vless":
+                proxy = {"name": name, "type": "vless", "server": host, "port": port, "uuid": user, "udp": True}
+                if q.get("flow"):
+                    proxy["flow"] = q["flow"]
+                sec = q.get("security", "")
+                if sec in ("tls", "reality"):
+                    proxy["tls"] = True
+                    if q.get("sni"):
+                        proxy["servername"] = q["sni"]
+                if sec == "reality":
+                    ro: dict[str, Any] = {}
+                    if q.get("pbk"):
+                        ro["public-key"] = q["pbk"]
+                    if q.get("sid"):
+                        ro["short-id"] = q["sid"]
+                    proxy["reality-opts"] = ro
+                if q.get("fp"):
+                    proxy["client-fingerprint"] = q["fp"]
+            elif scheme in ("hysteria2", "hy2"):
+                proxy = {"name": name, "type": "hysteria2", "server": host, "port": port, "password": user}
+                if q.get("sni"):
+                    proxy["sni"] = q["sni"]
+            else:  # tuic
+                proxy = {"name": name, "type": "tuic", "server": host, "port": port, "uuid": user,
+                         "password": unquote(u.password or "")}
+                if q.get("sni"):
+                    proxy["sni"] = q["sni"]
+            if q.get("insecure", q.get("allowInsecure", "0")) in ("1", "true"):
+                proxy["skip-cert-verify"] = True
+            net = q.get("type", "")
+            if net and net not in ("tcp", "") and scheme in ("trojan", "vless"):
+                proxy["network"] = net
+                if net == "ws":
+                    ws = {}
+                    if q.get("path"):
+                        ws["path"] = q["path"]
+                    if q.get("host"):
+                        ws["headers"] = {"Host": q["host"]}
+                    proxy["ws-opts"] = ws
+                elif net == "grpc" and q.get("serviceName"):
+                    proxy["grpc-opts"] = {"grpc-service-name": q["serviceName"]}
+            return proxy
+    except Exception:
+        return None
+    return None
+
+
+def share_links_to_clash_yaml(text: str) -> str | None:
+    """Build a minimal Clash config from a newline-separated share-link list."""
+    proxies: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or "://" not in line:
+            continue
+        p = _parse_share_link(line)
+        if not p or not p.get("server"):
+            continue
+        base = str(p["name"]).strip() or p["server"]
+        name = base
+        i = 2
+        while name in seen:
+            name = f"{base} {i}"
+            i += 1
+        p["name"] = name
+        seen.add(name)
+        proxies.append(p)
+    if not proxies:
+        return None
+    names = [p["name"] for p in proxies]
+    cfg = {
+        "proxies": proxies,
+        "proxy-groups": [
+            {"name": "节点选择", "type": "select", "proxies": ["自动选择"] + names + ["DIRECT"]},
+            {"name": "自动选择", "type": "url-test", "proxies": names,
+             "url": "http://www.gstatic.com/generate_204", "interval": 300},
+        ],
+        "rules": ["MATCH,节点选择"],
+    }
+    if yaml is not None:
+        return "# Converted by ClashAP from share-link subscription\n" + yaml.safe_dump(
+            cfg, allow_unicode=True, sort_keys=False
+        )
+    return "# Converted by ClashAP from share-link subscription\n" + _dump_yaml_simple(cfg)
+
+
+def _dump_yaml_simple(obj: Any, indent: int = 0) -> str:
+    """Minimal YAML emitter (block style) used when PyYAML is unavailable."""
+    import json as _json
+
+    pad = "  " * indent
+
+    def key_str(k: Any) -> str:
+        ks = str(k)
+        return ks if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", ks) else _json.dumps(ks, ensure_ascii=False)
+
+    lines: list[str] = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(v, (dict, list)) and v:
+                lines.append(f"{pad}{key_str(k)}:")
+                lines.append(_dump_yaml_simple(v, indent + 1))
+            elif isinstance(v, dict):
+                lines.append(f"{pad}{key_str(k)}: {{}}")
+            elif isinstance(v, list):
+                lines.append(f"{pad}{key_str(k)}: []")
+            else:
+                lines.append(f"{pad}{key_str(k)}: {_json.dumps(v, ensure_ascii=False)}")
+    elif isinstance(obj, list):
+        for item in obj:
+            if isinstance(item, dict) and item:
+                sub = _dump_yaml_simple(item, indent + 1).splitlines()
+                lines.append(f"{pad}- {sub[0].strip()}")
+                lines.extend(sub[1:])
+            elif isinstance(item, list):
+                lines.append(f"{pad}-")
+                lines.append(_dump_yaml_simple(item, indent + 1))
+            else:
+                lines.append(f"{pad}- {_json.dumps(item, ensure_ascii=False)}")
+    return "\n".join(lines)
+
+
+def looks_like_clash_yaml(text: str) -> bool:
+    return bool(re.search(r"^(proxies|proxy-providers|proxy-groups)\s*:", text, flags=re.MULTILINE))
+
+
+def normalize_subscription(text: str) -> str:
+    """Return Clash YAML from raw subscription content (YAML, base64 YAML, or base64/plain share links)."""
+    text = text.lstrip("\ufeff").strip()
+    if looks_like_clash_yaml(text):
+        return text
+    decoded = _try_b64_decode(text)
+    if decoded:
+        decoded = decoded.lstrip("\ufeff").strip()
+        if looks_like_clash_yaml(decoded):
+            return decoded
+        conv = share_links_to_clash_yaml(decoded)
+        if conv:
+            return conv
+    conv = share_links_to_clash_yaml(text)
+    if conv:
+        return conv
+    low = text[:500].lower()
+    if "<html" in low or "<!doctype" in low:
+        raise ValueError("订阅返回的是网页而不是配置，请确认订阅链接是否正确或已过期")
+    raise ValueError("无法识别订阅内容（既不是 Clash YAML，也不是节点链接列表）")
+
+
 def fetch_subscription(url: str, timeout: int = 25) -> str:
     clean_url = url.strip()
     if not clean_url.startswith(("http://", "https://")):
         raise ValueError("订阅链接必须以 http:// 或 https:// 开头")
-    req = urllib.request.Request(
-        clean_url,
-        headers={
-            "User-Agent": "clash.meta/1.19.36 mihomo/1.19.36",
-            "Accept": "*/*",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
-    text = raw.decode("utf-8", errors="replace").strip()
-    if not text:
-        raise ValueError("订阅返回内容为空")
-    if "proxies:" not in text and "proxy-providers:" not in text:
-        raise ValueError("返回内容不是有效的 Clash/mihomo YAML 配置（缺少 proxies 字段）")
-    return text
+    last_err: Exception | None = None
+    last_text = ""
+    for ua in SUBSCRIPTION_USER_AGENTS:
+        req = urllib.request.Request(clean_url, headers={"User-Agent": ua, "Accept": "*/*"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+        except Exception as exc:
+            last_err = exc
+            continue
+        text = raw.decode("utf-8", errors="replace").strip()
+        if not text:
+            last_err = ValueError("订阅返回内容为空")
+            continue
+        last_text = text
+        try:
+            return normalize_subscription(text)
+        except ValueError as exc:
+            last_err = exc
+            continue
+    if last_text:
+        # Raise the most informative normalization error
+        return normalize_subscription(last_text)
+    raise ValueError(f"下载订阅失败: {last_err}")

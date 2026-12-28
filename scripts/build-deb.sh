@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="0.1.1"
+VERSION="0.1.2"
 PKG_NAME="clashap_${VERSION}_arm64.deb"
 STAGE="${ROOT_DIR}/build_pkg_stage"
 
@@ -45,6 +45,8 @@ chmod 0755 "${STAGE}/usr/bin/clashap-ctl" "${STAGE}/usr/bin/clashap-ui" "${STAGE
 cp "${ROOT_DIR}/clashap/"*.py "${STAGE}/usr/lib/clashap/clashap/"
 cp "${ROOT_DIR}/vendor/mihomo" "${STAGE}/usr/lib/clashap/mihomo"
 chmod 0755 "${STAGE}/usr/lib/clashap/mihomo"
+mkdir -p "${STAGE}/usr/share/clashap/geodata"
+cp "${ROOT_DIR}/vendor/geodata/geoip.metadb" "${ROOT_DIR}/vendor/geodata/geosite.dat" "${STAGE}/usr/share/clashap/geodata/"
 
 cp "${ROOT_DIR}/assets/fonts/DroidSansFallbackFull.ttf" "${STAGE}/usr/share/clashap/fonts/"
 cp "${ROOT_DIR}/assets/clashap.png" "${STAGE}/usr/share/APPLaunch/share/images/clashap.png"

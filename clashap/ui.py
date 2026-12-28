@@ -16,6 +16,7 @@ from .api import MihomoAPI, format_speed
 from .config import load_settings, save_settings
 from .fb import Framebuffer
 from .input import KeyboardInput
+from .nodes import get_groups
 from .system import (
     get_status,
     short_mac,
@@ -158,6 +159,7 @@ class ClashAPUI:
             "ap_client_list": [],
         }
         self.groups: list[dict[str, Any]] = []
+        self.groups_source = "none"
         self._lock = threading.Lock()
         self._stop = False
 
@@ -194,9 +196,12 @@ class ClashAPUI:
                 {"ip": "10.42.0.108", "mac": "f0:18:98:55:20:7c", "hostname": "iPad-Pro"},
             ],
         }
+        self.groups_source = "live"
         self.groups = [
             {
                 "name": "节点选择",
+                "type": "Selector",
+                "selectable": True,
                 "now": "香港 IEPL 01",
                 "nodes": [
                     {"name": "香港 IEPL 01", "type": "VMess", "delay": 42},
@@ -218,18 +223,18 @@ class ClashAPUI:
     def refresh_data(self) -> None:
         try:
             st = get_status()
-            groups: list[dict[str, Any]] = []
-            if st.get("vpn_on"):
-                settings = load_settings()
-                api = MihomoAPI(
-                    host=str(settings.get("api_host", "127.0.0.1")),
-                    port=int(settings.get("api_port", 9090)),
-                    secret=str(settings.get("api_secret", "")),
-                )
-                groups = api.get_selector_groups()
+            settings = load_settings()
+            api = MihomoAPI(
+                host=str(settings.get("api_host", "127.0.0.1")),
+                port=int(settings.get("api_port", 9090)),
+                secret=str(settings.get("api_secret", "")),
+            )
+            res = get_groups(api, bool(st.get("vpn_on")))
+            groups = list(res.get("groups") or [])
             with self._lock:
                 self.status = st
                 self.groups = groups
+                self.groups_source = str(res.get("source", "none"))
                 if self.group_idx >= len(self.groups):
                     self.group_idx = 0
                 if self.groups:
@@ -323,6 +328,23 @@ class ClashAPUI:
                     self.set_toast(f"浏览器打开 http://{st['primary_ip']}:{st['web_port']}", 3.2)
 
         elif self.tab == 1:
+            source = self.groups_source
+            if not st.get("vpn_on"):
+                # Proxy stopped: Enter starts Clash Meta so nodes become switchable
+                if key == "ENTER":
+                    self._run_async("正在启动 Clash Meta...", start_vpn)
+                elif groups:
+                    cur_g = groups[self.group_idx]
+                    nodes = cur_g["nodes"]
+                    if key == "GROUP" and len(groups) > 1:
+                        self.group_idx = (self.group_idx + 1) % len(groups)
+                        self.node_idx = 0
+                        self.node_scroll = 0
+                    elif key == "UP" and nodes:
+                        self.node_idx = (self.node_idx - 1) % len(nodes)
+                    elif key == "DOWN" and nodes:
+                        self.node_idx = (self.node_idx + 1) % len(nodes)
+                return True
             if not groups:
                 return True
             cur_g = groups[self.group_idx]
@@ -338,6 +360,11 @@ class ClashAPUI:
             elif key == "ENTER" and nodes:
                 target = nodes[self.node_idx]["name"]
                 gname = cur_g["name"]
+                if not cur_g.get("selectable", True):
+                    self.set_toast(f"{gname} 为自动组，按 G 切到手动选择组", 3.0)
+                    return True
+                if target.startswith("[provider]"):
+                    return True
 
                 def _sel() -> tuple[bool, str]:
                     settings = load_settings()
@@ -352,6 +379,8 @@ class ClashAPUI:
                 self._run_async(f"切换 {target}...", _sel)
             elif key in ("TEST", "SPACE") and nodes:
                 target = nodes[self.node_idx]["name"]
+                if target.startswith("[provider]"):
+                    return True
 
                 def _test() -> tuple[bool, str]:
                     settings = load_settings()
@@ -458,7 +487,7 @@ class ClashAPUI:
         draw.rectangle((0, 153, W, H), fill=HEADER_BG)
         draw.line((0, 153, W, 153), fill=BORDER)
         if self.tab == 1:
-            hint = "Z/C:切页  F/X:上下  Enter:选节点  T:测速  G:切组  Esc:退"
+            hint = "Z/C:切页 F/X:上下 Enter:选节点 T:测速 G:切组 Esc:退" if st.get("vpn_on") else "Z/C:切页 F/X:上下 Enter:启动代理 G:切组 Esc:退"
         elif self.tab == 2:
             hint = "Z/C:切页  F/X:滚动已连设备  R:刷新  Esc:退出"
         else:
@@ -560,24 +589,34 @@ class ClashAPUI:
         draw.text((W - 12 - cw, 136), clients_txt, font=self.fonts.tiny, fill=ACCENT if ap_on else DIM)
 
     def _render_nodes(self, draw: ImageDraw.ImageDraw, st: dict[str, Any], groups: list[dict[str, Any]]) -> None:
-        if not st.get("vpn_on"):
-            self._render_empty_box(draw, "Clash Meta 未启动", "请先在「总览」页按 Enter 开启代理")
-            return
+        vpn_on = bool(st.get("vpn_on"))
         if not groups:
-            self._render_empty_box(draw, "暂无可用代理节点", f"浏览器访问 http://{st.get('primary_ip')}:{st.get('web_port')} 导入订阅")
+            if not st.get("has_user_config"):
+                self._render_empty_box(draw, "尚未导入订阅", f"浏览器访问 http://{st.get('primary_ip')}:{st.get('web_port')} 导入订阅")
+            elif not vpn_on:
+                self._render_empty_box(draw, "Clash Meta 未启动", "按 Enter 启动代理后显示节点")
+            else:
+                self._render_empty_box(draw, "订阅中没有可用节点", "请在网页管理页检查订阅内容或重新更新")
             return
+        if self.group_idx >= len(groups):
+            self.group_idx = 0
 
         g = groups[self.group_idx]
         nodes = g["nodes"]
         now_name = g["now"]
 
         # Group header (y: 47..63)
-        gtitle = f"策略组: {g['name']}  ({self.node_idx + 1}/{len(nodes)})"
-        draw.text((8, 47), truncate_text(draw, gtitle, self.fonts.small, 225), font=self.fonts.small, fill=ACCENT)
-        if len(groups) > 1:
-            g_hint = f"[{self.group_idx + 1}/{len(groups)} 组]"
-            gw = int(draw.textlength(g_hint, font=self.fonts.tiny))
-            draw.text((W - gw - 8, 48), g_hint, font=self.fonts.tiny, fill=MUTED)
+        if not vpn_on:
+            gtitle = f"代理未启动 · 配置中 {len(nodes)} 个节点 · Enter 启动"
+            draw.text((8, 47), truncate_text(draw, gtitle, self.fonts.small, 304), font=self.fonts.small, fill=AMBER)
+        else:
+            gtype = str(g.get("type", ""))
+            auto = "" if g.get("selectable", True) else " 自动"
+            gtitle = f"组: {g['name']}{auto}  ({min(self.node_idx + 1, max(1, len(nodes)))}/{len(nodes)})"
+            right = f"G 切组 {self.group_idx + 1}/{len(groups)}" if len(groups) > 1 else gtype
+            rw = int(draw.textlength(right, font=self.fonts.tiny))
+            draw.text((W - rw - 8, 48), right, font=self.fonts.tiny, fill=MUTED)
+            draw.text((8, 47), truncate_text(draw, gtitle, self.fonts.small, W - rw - 24), font=self.fonts.small, fill=ACCENT)
 
         # Scroll window (4 visible rows)
         visible = 4
