@@ -18,6 +18,7 @@ from .fb import Framebuffer
 from .input import KeyboardInput
 from .system import (
     get_status,
+    short_mac,
     reload_vpn,
     start_ap,
     start_vpn,
@@ -124,7 +125,9 @@ class ClashAPUI:
     def __init__(self, preview: bool = False) -> None:
         self.fonts = FontPack()
         self.preview = preview
-        self.tab = 0  # 0: 总览, 1: 节点, 2: 热点与配置
+        self.tab = 0  # 0: 总览, 1: 节点, 2: 设备, 3: 配置
+        self.dev_idx = 0
+        self.dev_scroll = 0
         self.dash_idx = 0
         self.node_idx = 0
         self.node_scroll = 0
@@ -151,6 +154,8 @@ class ClashAPUI:
             "has_user_config": False,
             "sub_url": "",
             "sub_updated_at": "",
+            "local_ips": [],
+            "ap_client_list": [],
         }
         self.groups: list[dict[str, Any]] = []
         self._lock = threading.Lock()
@@ -178,6 +183,16 @@ class ClashAPUI:
             "has_user_config": True,
             "sub_url": "https://sub.example.com/clash?token=demo",
             "sub_updated_at": "12-28 15:30",
+            "local_ips": [
+                {"iface": "eth0", "ip": "192.168.1.88", "kind": "ethernet", "label": "网口"},
+                {"iface": "wlan0", "ip": "10.42.0.1", "kind": "ap", "label": "热点"},
+            ],
+            "ap_client_list": [
+                {"ip": "10.42.0.34", "mac": "a4:83:e7:12:9b:c1", "hostname": "iPhone"},
+                {"ip": "10.42.0.57", "mac": "3c:22:fb:08:4d:e2", "hostname": "MacBook-Air"},
+                {"ip": "10.42.0.91", "mac": "dc:a6:32:77:a1:b3", "hostname": ""},
+                {"ip": "10.42.0.108", "mac": "f0:18:98:55:20:7c", "hostname": "iPad-Pro"},
+            ],
         }
         self.groups = [
             {
@@ -255,11 +270,14 @@ class ClashAPUI:
         if key == "TAB3":
             self.tab = 2
             return True
+        if key == "TAB4":
+            self.tab = 3
+            return True
         if key in ("LEFT",):
-            self.tab = (self.tab - 1) % 3
+            self.tab = (self.tab - 1) % 4
             return True
         if key in ("RIGHT", "TAB"):
-            self.tab = (self.tab + 1) % 3
+            self.tab = (self.tab + 1) % 4
             return True
         if key == "REFRESH":
             self._run_async("正在刷新状态...", lambda: (True, "状态已刷新"))
@@ -348,6 +366,14 @@ class ClashAPUI:
                 self._run_async(f"测速 {target}...", _test)
 
         elif self.tab == 2:
+            clients = list(st.get("ap_client_list") or [])
+            if clients:
+                if key == "UP":
+                    self.dev_idx = (self.dev_idx - 1) % len(clients)
+                elif key == "DOWN":
+                    self.dev_idx = (self.dev_idx + 1) % len(clients)
+
+        elif self.tab == 3:
             if key == "UP":
                 self.cfg_idx = (self.cfg_idx - 1) % 2
             elif key == "DOWN":
@@ -395,11 +421,11 @@ class ClashAPUI:
         # --- Tab Bar (25..44) ---
         draw.rectangle((0, 25, W, 44), fill=TAB_BG)
         draw.line((0, 44, W, 44), fill=BORDER)
-        tabs = ["1 总览", "2 节点", "3 热点与配置"]
-        tab_w = W // 3
+        tabs = ["1 总览", "2 节点", "3 设备", "4 配置"]
+        tab_w = W // 4
         for i, label in enumerate(tabs):
             x0 = i * tab_w
-            x1 = (i + 1) * tab_w if i < 2 else W
+            x1 = (i + 1) * tab_w if i < 3 else W
             if i == self.tab:
                 draw.rectangle((x0 + 2, 26, x1 - 2, 43), fill=ROW_SEL)
                 draw.rectangle((x0 + 2, 42, x1 - 2, 44), fill=ACCENT)
@@ -414,6 +440,8 @@ class ClashAPUI:
             self._render_dashboard(draw, st)
         elif self.tab == 1:
             self._render_nodes(draw, st, groups)
+        elif self.tab == 2:
+            self._render_devices(draw, st)
         else:
             self._render_config(draw, st)
 
@@ -431,6 +459,8 @@ class ClashAPUI:
         draw.line((0, 153, W, 153), fill=BORDER)
         if self.tab == 1:
             hint = "Z/C:切页  F/X:上下  Enter:选节点  T:测速  G:切组  Esc:退"
+        elif self.tab == 2:
+            hint = "Z/C:切页  F/X:滚动已连设备  R:刷新  Esc:退出"
         else:
             hint = "Z/C:切页  F/X:上下  Enter:切换/确认  R:刷新  Esc:退出"
         hint = truncate_text(draw, hint, self.fonts.tiny, W - 12)
@@ -477,8 +507,8 @@ class ClashAPUI:
             ),
         ]
 
-        y = 48
-        row_h = 24
+        y = 47
+        row_h = 21
         for idx, (label, sub, pill_txt, pill_fg, pill_bg) in enumerate(rows):
             sel = idx == self.dash_idx
             draw.rounded_rectangle(
@@ -490,20 +520,44 @@ class ClashAPUI:
             )
             if sel:
                 draw.rectangle((6, y + 3, 9, y + row_h - 5), fill=ACCENT)
-            draw.text((14, y + 4), label, font=self.fonts.body, fill=TEXT)
+            draw.text((14, y + 2), label, font=self.fonts.body, fill=TEXT)
 
             # Right pill
             pw = int(draw.textlength(pill_txt, font=self.fonts.tiny)) + 10
             px = W - 12 - pw
-            draw_pill(draw, px, y + 3, pill_txt, self.fonts.tiny, pill_bg, pill_fg, pad_x=5, h=16)
+            draw_pill(draw, px, y + 2, pill_txt, self.fonts.tiny, pill_bg, pill_fg, pad_x=5, h=15)
 
             if sub:
                 max_sw = px - 122
                 if max_sw > 24:
                     sub_t = truncate_text(draw, sub, self.fonts.tiny, max_sw)
                     sw = int(draw.textlength(sub_t, font=self.fonts.tiny))
-                    draw.text((px - sw - 6, y + 5), sub_t, font=self.fonts.tiny, fill=MUTED)
-            y += row_h + 2
+                    draw.text((px - sw - 6, y + 3), sub_t, font=self.fonts.tiny, fill=MUTED)
+            y += row_h + 1
+
+        # Bottom strip: 本机 IP(s) + connected client count
+        draw.rounded_rectangle((6, 134, W - 6, 151), radius=4, fill=HEADER_BG, outline=BORDER, width=1)
+        ips = list(st.get("local_ips") or [])
+        x = 11
+        draw.text((x, 136), "本机", font=self.fonts.tiny, fill=MUTED)
+        x += int(draw.textlength("本机", font=self.fonts.tiny)) + 6
+        clients_txt = f"已连 {len(st.get('ap_client_list') or []) if ap_on else 0}台"
+        cw = int(draw.textlength(clients_txt, font=self.fonts.tiny))
+        right_limit = W - 12 - cw - 8
+        if not ips:
+            draw.text((x, 136), "无网络 IP", font=self.fonts.tiny, fill=DIM)
+        for it in ips:
+            seg_label = str(it.get("label", it.get("iface", "")))
+            seg_ip = str(it.get("ip", ""))
+            lw = int(draw.textlength(seg_label, font=self.fonts.tiny))
+            iw = int(draw.textlength(seg_ip, font=self.fonts.tiny))
+            if x + lw + 4 + iw > right_limit:
+                break
+            lab_col = ACCENT if it.get("kind") == "ap" else (GREEN if it.get("kind") == "ethernet" else MUTED)
+            draw.text((x, 136), seg_label, font=self.fonts.tiny, fill=lab_col)
+            draw.text((x + lw + 4, 136), seg_ip, font=self.fonts.tiny, fill=TEXT)
+            x += lw + 4 + iw + 10
+        draw.text((W - 12 - cw, 136), clients_txt, font=self.fonts.tiny, fill=ACCENT if ap_on else DIM)
 
     def _render_nodes(self, draw: ImageDraw.ImageDraw, st: dict[str, Any], groups: list[dict[str, Any]]) -> None:
         if not st.get("vpn_on"):
@@ -569,6 +623,86 @@ class ClashAPUI:
             nt = truncate_text(draw, n["name"], self.fonts.small, name_max)
             draw.text((23, y + 3), nt, font=self.fonts.small, fill=TEXT if (sel or active) else MUTED)
             y += row_h + 1
+
+    def _render_devices(self, draw: ImageDraw.ImageDraw, st: dict[str, Any]) -> None:
+        ap_on = bool(st.get("ap_on"))
+        ips = list(st.get("local_ips") or [])
+        clients = list(st.get("ap_client_list") or [])
+
+        # --- 本机 IP block (y 47..84) ---
+        draw.rounded_rectangle((6, 47, W - 6, 84), radius=5, fill=ROW_BG, outline=BORDER, width=1)
+        draw.text((12, 48), "本机 IP", font=self.fonts.tiny, fill=ACCENT)
+        if not ips:
+            draw.text((12, 64), "暂无网络连接（未获取到 IP）", font=self.fonts.small, fill=DIM)
+        else:
+            shown = ips[:2]
+            col_w = (W - 24) // max(1, len(shown))
+            for i, it in enumerate(shown):
+                cx = 12 + i * col_w
+                label = f"{it.get('label', '')} {it.get('iface', '')}"
+                lab_col = ACCENT if it.get("kind") == "ap" else (GREEN if it.get("kind") == "ethernet" else MUTED)
+                draw.text((cx, 60), truncate_text(draw, label, self.fonts.tiny, col_w - 6), font=self.fonts.tiny, fill=lab_col)
+                draw.text((cx, 70), str(it.get("ip", "")), font=self.fonts.body, fill=TEXT)
+            if len(ips) > 2:
+                more = f"+{len(ips) - 2}"
+                mw = int(draw.textlength(more, font=self.fonts.tiny))
+                draw.text((W - mw - 12, 48), more, font=self.fonts.tiny, fill=MUTED)
+
+        # --- 已连设备 header (y 87..100) ---
+        if self.dev_idx >= len(clients):
+            self.dev_idx = max(0, len(clients) - 1)
+        title = f"已连设备 ({len(clients)})" if ap_on else "已连设备 (热点未开启)"
+        draw.text((8, 87), title, font=self.fonts.small, fill=ACCENT if ap_on else MUTED)
+        if clients:
+            pos = f"{self.dev_idx + 1}/{len(clients)}"
+            pw = int(draw.textlength(pos, font=self.fonts.tiny))
+            draw.text((W - pw - 8, 88), pos, font=self.fonts.tiny, fill=MUTED)
+
+        if not ap_on:
+            draw.text((12, 112), "开启 Wi-Fi 热点后，这里显示已连接设备的 IP", font=self.fonts.tiny, fill=DIM)
+            return
+        if not clients:
+            draw.text((12, 112), "暂无设备连接热点", font=self.fonts.small, fill=DIM)
+            return
+
+        visible = 3
+        if self.dev_idx < self.dev_scroll:
+            self.dev_scroll = self.dev_idx
+        elif self.dev_idx >= self.dev_scroll + visible:
+            self.dev_scroll = self.dev_idx - visible + 1
+        self.dev_scroll = max(0, min(self.dev_scroll, max(0, len(clients) - visible)))
+
+        y = 103
+        row_h = 16
+        for row_i in range(self.dev_scroll, min(len(clients), self.dev_scroll + visible)):
+            c = clients[row_i]
+            sel = row_i == self.dev_idx
+            draw.rounded_rectangle(
+                (6, y, W - 6, y + row_h - 1),
+                radius=3,
+                fill=ROW_SEL if sel else ROW_BG,
+                outline=ACCENT if sel else BORDER,
+                width=1,
+            )
+            ip = c.get("ip") or "未分配 IP"
+            draw.text((12, y + 1), ip, font=self.fonts.small, fill=TEXT if c.get("ip") else AMBER)
+            host = c.get("hostname") or ""
+            mac = c.get("mac") or ""
+            right = host if host else (f"MAC {short_mac(mac)}" if mac else "")
+            if right:
+                rt = truncate_text(draw, right, self.fonts.tiny, 150)
+                rw = int(draw.textlength(rt, font=self.fonts.tiny))
+                draw.text((W - rw - 12, y + 2), rt, font=self.fonts.tiny, fill=TEXT if host else MUTED)
+            y += row_h + 1
+
+        # scrollbar indicator when more than visible
+        if len(clients) > visible:
+            track_top, track_bot = 103, 103 + visible * (row_h + 1) - 2
+            draw.line((W - 3, track_top, W - 3, track_bot), fill=BORDER)
+            span = track_bot - track_top
+            th = max(6, span * visible // len(clients))
+            ty = track_top + (span - th) * self.dev_scroll // max(1, len(clients) - visible)
+            draw.line((W - 3, ty, W - 3, ty + th), fill=ACCENT)
 
     def _render_config(self, draw: ImageDraw.ImageDraw, st: dict[str, Any]) -> None:
         # Info panel (y: 48..104)
@@ -659,7 +793,7 @@ class ClashAPUI:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="clashap-ui", description="ClashAP 320x170 LCD UI")
     parser.add_argument("--preview", metavar="PNG_PATH", help="Render Dashboard preview to PNG and exit")
-    parser.add_argument("--preview-tab", type=int, default=0, choices=[0, 1, 2], help="Tab index for --preview")
+    parser.add_argument("--preview-tab", type=int, default=0, choices=[0, 1, 2, 3], help="Tab index for --preview")
     parser.add_argument("--preview-all", metavar="DIR", help="Render all 3 tab previews into DIR")
     args = parser.parse_args(argv)
 
@@ -669,11 +803,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.preview_all:
             out_dir = Path(args.preview_all)
             out_dir.mkdir(parents=True, exist_ok=True)
-            names = ["preview_dashboard.png", "preview_nodes.png", "preview_config.png"]
+            names = ["preview_dashboard.png", "preview_nodes.png", "preview_devices.png", "preview_config.png"]
             for idx, fname in enumerate(names):
                 app.tab = idx
                 app.render().save(out_dir / fname)
-            print(f"Saved 3 preview PNGs to {out_dir}")
+            print(f"Saved {len(names)} preview PNGs to {out_dir}")
             return 0
         app.tab = args.preview_tab
         app.render().save(args.preview)

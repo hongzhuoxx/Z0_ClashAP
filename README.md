@@ -16,14 +16,14 @@
 1. 在 Cardputer Zero 打开 `Settings → Developer → ADB`，将左侧 `USB Switch` 拨到 **Slave**，右侧 USB-C2 连 Mac。
 2. 在 Mac 终端运行：
 ```bash
-~/GrokBot/pocketrf/platform-tools/adb push ~/GrokBot/cardputer-clash-ap/clashap_0.1.0_arm64.deb /tmp/
-~/GrokBot/pocketrf/platform-tools/adb shell "sudo dpkg -i /tmp/clashap_0.1.0_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.0_arm64.deb"
+~/GrokBot/pocketrf/platform-tools/adb push ~/GrokBot/cardputer-clash-ap/clashap_0.1.1_arm64.deb /tmp/
+~/GrokBot/pocketrf/platform-tools/adb shell "sudo dpkg -i /tmp/clashap_0.1.1_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.1_arm64.deb"
 ```
 
 ### 方式二：局域网 SSH 安装
 ```bash
-scp ~/GrokBot/cardputer-clash-ap/clashap_0.1.0_arm64.deb pi@<Cardputer-IP>:/tmp/
-ssh pi@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.0_arm64.deb && rm -f /tmp/clashap_0.1.0_arm64.deb"
+scp ~/GrokBot/cardputer-clash-ap/clashap_0.1.1_arm64.deb pi@<Cardputer-IP>:/tmp/
+ssh pi@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.1_arm64.deb && rm -f /tmp/clashap_0.1.1_arm64.deb"
 ```
 
 ## 日常使用
@@ -31,3 +31,8 @@ ssh pi@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.0_arm64.deb && rm -f /tmp/c
 2. 手机或电脑浏览器访问 `http://<Cardputer-IP>:8088`（如已开热点则为 `http://10.42.0.1:8088`），粘贴 Clash Meta 订阅链接并点击 **下载并应用订阅**。
 3. **本机科学上网**：在「总览」页开启 `Clash Meta 代理` 即可。
 4. **便携软路由（有线进 → 代理 → 热点出）**：将左侧 `USB Switch` 拨到 **Host** 并插上网线，在「总览」页同时开启 `Clash Meta 代理` 和 `Wi-Fi 热点 (AP)`（默认热点名 `CardputerAP`，默认密码 `cardputer`）。
+
+## 查看本机 IP 与已连接设备（v0.1.1）
+- 小屏「1 总览」底部一行显示本机 IP（网口 / Wi-Fi / 热点）和已连设备数；「3 设备」页上方显示本机各网卡 IP，下方列出已连接热点设备的 IP + 主机名（无主机名时显示 MAC 后三段），F/X 滚动，R 刷新，每几秒自动刷新。数字键 1~4 可直接切页。
+- 手机/电脑网页 http://<本机IP>:8088 新增「本机 IP 与已连接热点设备」卡片（IP / 主机名 / MAC）。
+- 命令行：sudo clashap-ctl ips。

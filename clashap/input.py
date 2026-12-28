@@ -17,6 +17,7 @@ KEY_ESC = 1
 KEY_1 = 2
 KEY_2 = 3
 KEY_3 = 4
+KEY_4 = 5
 KEY_BACKSPACE = 14
 KEY_TAB = 15
 KEY_Q = 16
@@ -58,6 +59,7 @@ KEY_MAP = {
     KEY_1: "TAB1",
     KEY_2: "TAB2",
     KEY_3: "TAB3",
+    KEY_4: "TAB4",
 }
 
 

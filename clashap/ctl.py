@@ -9,6 +9,8 @@ import sys
 from .api import MihomoAPI
 from .config import generate_runtime_config, load_settings, save_settings
 from .system import (
+    get_ap_client_list,
+    get_local_ipv4_addresses,
     get_status,
     is_ap_running,
     is_vpn_running,
@@ -42,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     p_cfg.add_argument("action", choices=["gen"])
 
     p_st = sub.add_parser("status", help="Show overall status")
+    sub.add_parser("ips", help="Show local IPs and connected AP clients")
     p_st.add_argument("--json", action="store_true", dest="as_json")
 
     args = parser.parse_args(argv)
@@ -96,6 +99,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"已生成运行配置: {path}")
         return 0
 
+    if args.cmd == "ips":
+        from .system import is_ap_running
+        ap_on = is_ap_running()
+        print("本机 IP:")
+        ips = get_local_ipv4_addresses(ap_on)
+        if not ips:
+            print("  (无)")
+        for it in ips:
+            print(f"  {it['label']} ({it['iface']}): {it['ip']}")
+        iface = str(load_settings().get("ap_interface", "wlan0"))
+        clients = get_ap_client_list(iface) if ap_on else []
+        print(f"已连设备 ({len(clients)})" + ("" if ap_on else " - 热点未开启") + ":")
+        for c in clients:
+            name = c.get("hostname") or "-"
+            print(f"  {c.get('ip') or '-':<15}  {name:<20}  {c.get('mac', '')}")
+        return 0
+
     if args.cmd == "status":
         st = get_status()
         if args.as_json:
@@ -104,6 +124,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"VPN: {'ON' if st['vpn_on'] else 'OFF'} ({st['mode']})")
             print(f"AP : {'ON' if st['ap_on'] else 'OFF'} ({st['ap_ssid']}, {st['ap_clients']} clients)")
             print(f"Web: http://{st['primary_ip']}:{st['web_port']} ({'ON' if st['web_on'] else 'OFF'})")
+            for it in st.get("local_ips", []):
+                print(f"IP : {it['label']} ({it['iface']}) {it['ip']}")
+            for c in st.get("ap_client_list", []):
+                print(f"CLI: {c.get('ip') or '-'} {c.get('hostname') or '-'} {c.get('mac', '')}")
         return 0
 
     return 1

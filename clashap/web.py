@@ -82,6 +82,17 @@ HTML_PAGE = """<!DOCTYPE html>
     font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
   }
   .node.sel { border-color: var(--green); background: rgba(16,185,129,.12); }
+  .cli-row {
+    display: grid; grid-template-columns: 1.1fr 1.2fr 1.3fr; gap: 6px; align-items: center;
+    background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; font-size: 12px; margin-top: 6px;
+  }
+  .cli-row .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .ip-chip {
+    background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+  }
+  .ip-chip .lbl { font-size: 11px; color: var(--muted); }
+  .ip-chip .val { font-size: 16px; font-weight: 700; color: #f8fafc; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .delay { font-size: 11px; color: var(--muted); margin-left: 6px; white-space: nowrap; }
 </style>
 </head>
@@ -125,6 +136,13 @@ HTML_PAGE = """<!DOCTYPE html>
   </div>
 
   <div class="card">
+    <h2>本机 IP 与已连接热点设备 <span id="cliCount" style="font-size:12px;color:var(--blue)">0 台</span></h2>
+    <div id="localIps" class="nodes"></div>
+    <div style="font-size:12px;color:var(--muted);margin-top:10px">已连接热点设备</div>
+    <div id="clientList"></div>
+  </div>
+
+  <div class="card">
     <h2>订阅链接导入</h2>
     <label>Clash Meta / mihomo 订阅链接 (URL)</label>
     <input id="subUrl" type="url" placeholder="https://your-airport.example/api/v1/client/subscribe?token=..." />
@@ -163,6 +181,9 @@ HTML_PAGE = """<!DOCTYPE html>
 
 <script>
 let groupsData = [];
+function esc(t) {
+  return String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -241,6 +262,27 @@ async function refresh() {
     if (!document.getElementById('subUrl').value && s.sub_url) document.getElementById('subUrl').value = s.sub_url;
     if (!document.getElementById('apSsid').value) document.getElementById('apSsid').value = s.ap_ssid;
     if (!document.getElementById('apPass').value) document.getElementById('apPass').value = s.ap_password;
+
+    // 本机 IP + 已连接热点设备
+    const ipBox = document.getElementById('localIps');
+    const ips = s.local_ips || [];
+    ipBox.innerHTML = ips.length ? ips.map(it =>
+      '<div class="ip-chip"><div class="lbl">' + esc(it.label) + ' · ' + esc(it.iface) + '</div><div class="val">' + esc(it.ip) + '</div></div>'
+    ).join('') : '<div class="ip-chip"><div class="lbl">本机</div><div class="val">无网络 IP</div></div>';
+    const clients = s.ap_client_list || [];
+    document.getElementById('cliCount').textContent = clients.length + ' 台';
+    const cBox = document.getElementById('clientList');
+    if (!s.ap_on) {
+      cBox.innerHTML = '<div class="kv"><span>热点未开启</span></div>';
+    } else if (!clients.length) {
+      cBox.innerHTML = '<div class="kv"><span>暂无设备连接热点</span></div>';
+    } else {
+      cBox.innerHTML = clients.map(c =>
+        '<div class="cli-row"><span class="mono"><strong>' + esc(c.ip || '未分配 IP') + '</strong></span>' +
+        '<span>' + esc(c.hostname || '未知设备') + '</span>' +
+        '<span class="mono" style="color:var(--muted)">' + esc(c.mac || '') + '</span></div>'
+      ).join('');
+    }
 
     if (s.vpn_on) {
       const pr = await fetch('/api/proxies');
