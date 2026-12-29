@@ -20,7 +20,8 @@
     "icon": "assets/store_icon_256.png",
     "license": "GPL-3.0-only",
     "author": {
-      "display_name": "卓哥"
+      "display_name": "卓哥",
+      "github": "hongzhuoxx"
     },
     "share_code": "CLAP",
     "permissions": {
@@ -41,6 +42,7 @@
         "title": "Z0_ClashAP",
         "summary": "Z0_ClashAP: Clash Meta proxy + Wi-Fi hotspot for Cardputer Zero"
       }
-    }
+    },
+    "source_repo": "https://github.com/hongzhuoxx/Z0_ClashAP"
   }
 }
