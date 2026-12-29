@@ -1,10 +1,10 @@
 Package: clashap
-Version: 0.1.4
+Version: 0.1.5
 Section: net
 Priority: optional
 Architecture: arm64
 Maintainer: Z0_ClashAP for Cardputer Zero <noreply@localhost>
-Depends: python3, network-manager, sudo, iproute2
+Depends: python3, network-manager, iproute2, adduser, acl
 Recommends: python3-pil, python3-yaml, iw, iptables
 Description: Z0_ClashAP - Clash Meta (mihomo) + Wi-Fi AP Hotspot app for M5Stack Cardputer Zero
  Dedicated 320x170 LCD + keyboard app integrating mihomo (Clash Meta v1.19.36)

@@ -1,8 +1,25 @@
 #!/bin/sh
 set -e
 
+# Dedicated non-root service account (store policy: services must not run as root).
+if ! getent group clashap >/dev/null 2>&1; then
+    addgroup --system clashap >/dev/null 2>&1 || groupadd --system clashap >/dev/null 2>&1 || true
+fi
+if ! getent passwd clashap >/dev/null 2>&1; then
+    adduser --system --no-create-home --ingroup clashap --home /var/lib/clashap clashap >/dev/null 2>&1 \
+        || useradd --system --no-create-home --gid clashap --home-dir /var/lib/clashap --shell /usr/sbin/nologin clashap >/dev/null 2>&1 \
+        || true
+fi
+
 mkdir -p /etc/clashap /var/lib/clashap
-chmod 750 /etc/clashap /var/lib/clashap
+
+# 0.1.4 installed its units under /lib/systemd/system. On a system where /lib is
+# not merged into /usr, drop those leftovers so the new non-root units are used.
+if [ ! /lib -ef /usr/lib ]; then
+    legacy_mihomo=/lib/systemd/system/clashap-mihomo.service
+    legacy_web=/lib/systemd/system/clashap-web.service
+    rm -f "$legacy_mihomo" "$legacy_web"
+fi
 
 # Bundle GeoIP / GeoSite databases: subscriptions with GEOIP/GEOSITE rules need them,
 # and mihomo cannot download them from GitHub on networks where GitHub is unreachable.
@@ -14,20 +31,61 @@ for f in geoip.metadb geosite.dat; do
     fi
 done
 
-if [ -f /etc/sudoers.d/clashap ]; then
-    chmod 440 /etc/sudoers.d/clashap
+# Let the service user own its config and data; keep them group read/write.
+chown -R clashap:clashap /etc/clashap /var/lib/clashap || true
+chmod 2770 /etc/clashap /var/lib/clashap || true
+for f in /etc/clashap/* /var/lib/clashap/*; do
+    [ -f "$f" ] && chmod g+rw "$f" || true
+done
+
+# The desktop user (uid 1000, runs APPLaunch) reads the subscription/settings for
+# the offline node list and may change the proxy mode. Grant it with an ACL so it
+# works immediately, without waiting for a new login session.
+LAUNCHER_USER="$(getent passwd 1000 | cut -d: -f1 || true)"
+if [ -n "$LAUNCHER_USER" ]; then
+    usermod -aG clashap "$LAUNCHER_USER" >/dev/null 2>&1 || true
+    # Display and keyboard access for the desktop user (same as other store apps).
+    for g in video render input tty; do
+        if getent group "$g" >/dev/null 2>&1; then usermod -aG "$g" "$LAUNCHER_USER" >/dev/null 2>&1 || true; fi
+    done
+    if command -v setfacl >/dev/null 2>&1; then
+        setfacl -m "u:${LAUNCHER_USER}:rwx" /etc/clashap /var/lib/clashap || true
+        setfacl -d -m "u:${LAUNCHER_USER}:rwx" /etc/clashap /var/lib/clashap || true
+        for f in /etc/clashap/* /var/lib/clashap/*; do
+            [ -f "$f" ] && setfacl -m "u:${LAUNCHER_USER}:rw" "$f" || true
+        done
+    fi
+fi
+
+# NetworkManager authorises hotspot changes through polkit, which only allows
+# active local sessions. The control daemon is a system service without a
+# session, so allow the dedicated clashap user to manage NetworkManager.
+if [ -d /usr/share/polkit-1 ] || [ -d /etc/polkit-1 ]; then
+    mkdir -p /etc/polkit-1/rules.d
+    cat > /etc/polkit-1/rules.d/49-clashap.rules <<'RULES'
+// Installed by the clashap package. Allows the non-root Z0_ClashAP control
+// daemon (user clashap) to start and stop the Wi-Fi hotspot via NetworkManager.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "clashap" &&
+        action.id.indexOf("org.freedesktop.NetworkManager.") == 0) {
+        return polkit.Result.YES;
+    }
+});
+RULES
+    chmod 0644 /etc/polkit-1/rules.d/49-clashap.rules
 fi
 
 # Generate initial fallback runtime_config.yaml if absent
 /usr/bin/clashap-ctl config gen >/dev/null 2>&1 || true
+chown clashap:clashap /etc/clashap/runtime_config.yaml >/dev/null 2>&1 || true
+chmod g+rw /etc/clashap/runtime_config.yaml >/dev/null 2>&1 || true
 
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
+    systemctl enable clashap-mihomo.service >/dev/null 2>&1 || true
+    systemctl restart clashap-mihomo.service >/dev/null 2>&1 || true
     systemctl enable clashap-web.service >/dev/null 2>&1 || true
     systemctl restart clashap-web.service >/dev/null 2>&1 || true
-    if systemctl is-active --quiet clashap-mihomo.service || systemctl is-failed --quiet clashap-mihomo.service; then
-        systemctl restart clashap-mihomo.service >/dev/null 2>&1 || true
-    fi
 fi
 
 exit 0

@@ -38,8 +38,38 @@ def _systemctl_active(service: str) -> bool:
     return rc == 0 and out == "active"
 
 
+def _direct() -> bool:
+    """True inside the control daemon (or when explicitly requested)."""
+    return os.environ.get("CLASHAP_DIRECT") == "1"
+
+
+def _call(cmd: str, fallback: str) -> tuple[bool, str]:
+    from .supervisor import request
+
+    resp = request(cmd)
+    if resp is None:
+        return False, fallback
+    return bool(resp.get("ok")), str(resp.get("message", ""))
+
+
+_NO_DAEMON = "后台控制服务未运行，请执行 sudo systemctl restart clashap-mihomo"
+
+
 def is_vpn_running() -> bool:
-    return _systemctl_active(MIHOMO_SERVICE)
+    if _direct():
+        return _mihomo_process_running()
+    from .supervisor import request
+
+    resp = request("vpn_status", timeout=5)
+    if resp is not None and "running" in resp:
+        return bool(resp.get("running"))
+    # Daemon unreachable: fall back to looking for our own mihomo process.
+    return _mihomo_process_running()
+
+
+def _mihomo_process_running() -> bool:
+    rc, out, _ = _run(["pgrep", "-f", "^/usr/lib/clashap/mihomo"], timeout=4)
+    return rc == 0 and bool(out.strip())
 
 
 def is_web_running() -> bool:
@@ -47,6 +77,12 @@ def is_web_running() -> bool:
 
 
 def start_vpn() -> tuple[bool, str]:
+    if not _direct():
+        return _call("vpn_on", _NO_DAEMON)
+    return _start_vpn_direct()
+
+
+def _start_vpn_direct() -> tuple[bool, str]:
     settings = load_settings()
     generate_runtime_config(settings)
     rc, _, err = _run(["systemctl", "restart", MIHOMO_SERVICE], timeout=20)
@@ -56,6 +92,8 @@ def start_vpn() -> tuple[bool, str]:
 
 
 def stop_vpn() -> tuple[bool, str]:
+    if not _direct():
+        return _call("vpn_off", _NO_DAEMON)
     rc, _, err = _run(["systemctl", "stop", MIHOMO_SERVICE], timeout=15)
     if rc != 0:
         return False, err or "停止 mihomo 服务失败"
@@ -63,6 +101,8 @@ def stop_vpn() -> tuple[bool, str]:
 
 
 def reload_vpn() -> tuple[bool, str]:
+    if not _direct():
+        return _call("vpn_reload", _NO_DAEMON)
     settings = load_settings()
     cfg_path = generate_runtime_config(settings)
     if not is_vpn_running():
@@ -74,7 +114,7 @@ def reload_vpn() -> tuple[bool, str]:
     )
     if api.reload_config(str(cfg_path)):
         return True, "Clash Meta 配置已热重载"
-    return start_vpn()
+    return _start_vpn_direct()
 
 
 def is_ap_running() -> bool:
@@ -108,6 +148,12 @@ def _ensure_ap_forwarding(ap_iface: str) -> None:
 
 
 def start_ap() -> tuple[bool, str]:
+    if not _direct():
+        return _call("ap_on", _NO_DAEMON)
+    return _start_ap_direct()
+
+
+def _start_ap_direct() -> tuple[bool, str]:
     if not shutil.which("nmcli"):
         return False, "系统未安装 NetworkManager (nmcli)"
     settings = load_settings()
@@ -147,6 +193,12 @@ def start_ap() -> tuple[bool, str]:
 
 
 def stop_ap() -> tuple[bool, str]:
+    if not _direct():
+        return _call("ap_off", _NO_DAEMON)
+    return _stop_ap_direct()
+
+
+def _stop_ap_direct() -> tuple[bool, str]:
     settings = load_settings()
     con_name = str(settings.get("ap_con_name", "ClashAP"))
     rc, _, err = _run(["nmcli", "connection", "down", con_name], timeout=12)

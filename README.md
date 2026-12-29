@@ -11,6 +11,16 @@
 
 ---
 
+> **分支说明**：`cardputer-zero` 分支是日常使用的 v0.1.4（后台服务以 root 运行）。本分支 `store-nonroot` 是面向 Cardputer Zero 官方商店的 **v0.1.5 非 root 版本**：
+>
+> - 不再安装 `/etc/sudoers.d/clashap`，桌面入口不再通过 `sudo -n` 启动，APPLaunch 以桌面普通用户直接运行界面；
+> - `clashap-mihomo.service` 与 `clashap-web.service` 都以专用系统用户 `clashap` 运行；
+> - `clashap-mihomo.service` 是非 root 控制守护进程，通过 `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW` 启动 mihomo 子进程，TUN、自动路由和 fake-ip DNS 继续可用；
+> - 机身界面、网页端和 `clashap-ctl` 通过 `/run/clashap/control.sock` 请求守护进程开关代理和热点，连接方身份由 `SO_PEERCRED` 校验；
+> - 安装时写入 `/etc/polkit-1/rules.d/49-clashap.rules`，允许 `clashap` 用户通过 NetworkManager 开关热点；卸载时删除该规则；
+> - 从 0.1.4 升级会保留 `/etc/clashap/settings.json`、`user_config.yaml`（订阅）以及升级前代理的开关状态；
+> - 图标改为翡翠绿 + 暖金色，便于和 v0.1.4 区分。
+
 ## 界面预览 / Screenshots
 
 | 总览 (Dashboard) | 节点选择与测速 (Nodes) |
@@ -53,14 +63,14 @@
 1. 在 Cardputer Zero 开启 `Settings → Developer → ADB`，将左侧 `USB Switch` 拨至 **Slave**，用右侧 Type-C 口连接电脑。
 2. 在电脑终端执行：
 ```bash
-adb push clashap_0.1.4_arm64.deb /tmp/
-adb shell "sudo dpkg -i /tmp/clashap_0.1.4_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.4_arm64.deb"
+adb push clashap_0.1.5_arm64.deb /tmp/
+adb shell "sudo dpkg -i /tmp/clashap_0.1.5_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.5_arm64.deb"
 ```
 
 ### 方式二：局域网 SSH 安装
 ```bash
-scp clashap_0.1.4_arm64.deb <user>@<Cardputer-IP>:/tmp/
-ssh <user>@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.4_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.4_arm64.deb"
+scp clashap_0.1.5_arm64.deb <user>@<Cardputer-IP>:/tmp/
+ssh <user>@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.5_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.5_arm64.deb"
 ```
 
 ## 快速上手 / Quick Start
@@ -75,9 +85,9 @@ ssh <user>@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.4_arm64.deb && sudo apt
 
 ### 命令行辅助工具
 ```bash
-sudo clashap-ctl status   # 查看代理、热点与当前 IP 状态
-sudo clashap-ctl ips      # 查看本机 IP 与已连接热点设备
-sudo clashap-ctl nodes    # 查看策略组与节点列表
+clashap-ctl status   # 查看代理、热点与当前 IP 状态
+clashap-ctl ips      # 查看本机 IP 与已连接热点设备
+clashap-ctl nodes    # 查看策略组与节点列表
 ```
 
 ## 从源码打包 / Build from Source

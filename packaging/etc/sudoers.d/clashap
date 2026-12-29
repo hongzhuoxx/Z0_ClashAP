@@ -1,2 +1,0 @@
-# APPLaunch runs ClashAP as root so it can write /dev/fb0, control mihomo TUN, and toggle NetworkManager AP.
-%gpio ALL=(root) NOPASSWD: /usr/share/APPLaunch/bin/ClashAP "", /usr/bin/clashap-ctl *

@@ -1,4 +1,4 @@
-"""Generate the 256x256 Z0_ClashAP store icon (dark navy tile, neon cyan / purple, zero overlap)."""
+"""Generate the 256x256 Z0_ClashAP store icon (v0.1.5 non-root: deep teal-slate tile, emerald / gold, zero overlap)."""
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import sys
 
@@ -8,10 +8,10 @@ out = sys.argv[1] if len(sys.argv) > 1 else "assets/store_icon_256.png"
 
 img = Image.new("RGBA", (W, W), (0, 0, 0, 0))
 
-# Background: vertical gradient, deep navy -> near black, inside a rounded tile
+# Background: vertical gradient, deep teal-slate -> near black, inside a rounded tile
 grad = Image.new("RGBA", (W, W))
 gd = ImageDraw.Draw(grad)
-top, bot = (22, 30, 62), (7, 10, 24)
+top, bot = (15, 46, 46), (4, 16, 18)
 for y in range(W):
     t = y / (W - 1)
     c = tuple(int(top[i] * (1 - t) + bot[i] * t) for i in range(3)) + (255,)
@@ -23,21 +23,21 @@ pad = 6 * S
 md.rounded_rectangle((pad, pad, W - pad, W - pad), radius=54 * S, fill=255)
 img.paste(grad, (0, 0), mask)
 
-# Neon glows: purple lower-left, cyan upper-right
+# Glows: gold lower-left, emerald upper-right
 glow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
 gdw = ImageDraw.Draw(glow)
-gdw.ellipse((-40 * S, 120 * S, 150 * S, 310 * S), fill=(168, 85, 247, 110))
-gdw.ellipse((120 * S, -50 * S, 310 * S, 140 * S), fill=(34, 211, 238, 100))
+gdw.ellipse((-40 * S, 120 * S, 150 * S, 310 * S), fill=(245, 158, 11, 105))
+gdw.ellipse((120 * S, -50 * S, 310 * S, 140 * S), fill=(16, 185, 129, 110))
 glow = glow.filter(ImageFilter.GaussianBlur(28 * S))
 glow.putalpha(Image.composite(glow.getchannel("A"), Image.new("L", (W, W), 0), mask))
 img = Image.alpha_composite(img, glow)
 
-# Tile border: cyan-to-purple gradient stroke
+# Tile border: emerald-to-gold gradient stroke
 border = Image.new("RGBA", (W, W))
 bd = ImageDraw.Draw(border)
 for y in range(W):
     t = y / (W - 1)
-    a, b = (34, 211, 238), (192, 132, 252)
+    a, b = (52, 211, 153), (251, 191, 36)
     c = tuple(int(a[i] * (1 - t) + b[i] * t) for i in range(3)) + (255,)
     bd.line([(0, y), (W, y)], fill=c)
 ring = Image.new("L", (W, W), 0)
@@ -45,9 +45,9 @@ rd = ImageDraw.Draw(ring)
 rd.rounded_rectangle((pad, pad, W - pad, W - pad), radius=54 * S, outline=255, width=5 * S)
 img.paste(border, (0, 0), ring)
 
-CYAN = (34, 211, 238, 255)
-PURPLE = (192, 132, 252, 255)
-WHITE = (236, 254, 255, 255)
+EMERALD = (52, 211, 153, 255)
+GOLD = (251, 191, 36, 255)
+WHITE = (240, 253, 244, 255)
 
 
 def glow_layer(draw_fn, blur):
@@ -60,7 +60,7 @@ def glow_layer(draw_fn, blur):
 cx, cy = 128 * S, 76 * S
 
 
-def arcs(dd, color_outer=CYAN, color_inner=PURPLE):
+def arcs(dd, color_outer=EMERALD, color_inner=GOLD):
     for r, col, wdt in ((50, color_outer, 8), (34, color_inner, 8), (18, color_outer, 8)):
         dd.arc((cx - r * S, cy - r * S, cx + r * S, cy + r * S), start=225, end=315, fill=col, width=wdt * S)
     dd.ellipse((cx - 5.5 * S, cy - 5.5 * S, cx + 5.5 * S, cy + 5.5 * S), fill=WHITE)
@@ -75,13 +75,13 @@ bolt = [(x * S, y * S) for x, y in bolt]
 
 
 def bolt_glow(dd):
-    dd.polygon(bolt, fill=(168, 85, 247, 190))
+    dd.polygon(bolt, fill=(245, 158, 11, 190))
 
 
 img = Image.alpha_composite(img, glow_layer(bolt_glow, 7 * S))
 d = ImageDraw.Draw(img)
-d.polygon(bolt, fill=(147, 51, 234, 255))
-d.line(bolt + [bolt[0]], fill=CYAN, width=14, joint="curve")
+d.polygon(bolt, fill=(245, 158, 11, 255))
+d.line(bolt + [bolt[0]], fill=EMERALD, width=14, joint="curve")
 
 # Zone 3 (Bottom): Wordmark, y = 194..224
 font = None

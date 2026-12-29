@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+# Remember whether the proxy core was running so an upgrade can restore it.
+# 0.1.4 ran mihomo directly as the service main process; 0.1.5 runs it as a
+# child of the non-root control daemon and records the desired state in
+# /var/lib/clashap/vpn-wanted.
+if [ "$1" = "upgrade" ]; then
+    if pgrep -f '^/usr/lib/clashap/mihomo' >/dev/null 2>&1; then
+        mkdir -p /var/lib/clashap
+        echo 1 > /var/lib/clashap/vpn-wanted
+    fi
+fi
+
+exit 0

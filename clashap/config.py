@@ -94,7 +94,7 @@ def save_settings(settings: dict[str, Any]) -> dict[str, Any]:
         merged["ap_ssid"] = DEFAULT_SETTINGS["ap_ssid"]
     tmp = SETTINGS_PATH.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(merged, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.chmod(tmp, 0o640)
+    os.chmod(tmp, 0o660)
     tmp.replace(SETTINGS_PATH)
     return merged
 
@@ -127,7 +127,7 @@ def write_user_config(yaml_text: str) -> None:
             raise ValueError("YAML 根节点必须是键值映射 (dict)")
     tmp = USER_CONFIG_PATH.with_suffix(".yaml.tmp")
     tmp.write_text(text + "\n", encoding="utf-8")
-    os.chmod(tmp, 0o640)
+    os.chmod(tmp, 0o660)
     tmp.replace(USER_CONFIG_PATH)
 
 
@@ -320,7 +320,7 @@ def generate_runtime_config(settings: dict[str, Any] | None = None) -> Path:
 
     tmp = RUNTIME_CONFIG_PATH.with_suffix(".yaml.tmp")
     tmp.write_text(rendered, encoding="utf-8")
-    os.chmod(tmp, 0o640)
+    os.chmod(tmp, 0o660)
     tmp.replace(RUNTIME_CONFIG_PATH)
     return RUNTIME_CONFIG_PATH
 

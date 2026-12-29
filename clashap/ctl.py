@@ -40,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     p_sub.add_argument("action", choices=["update"])
     p_sub.add_argument("url", nargs="?", default=None)
 
+    sub.add_parser("supervise", help="Run the non-root control daemon (clashap-mihomo.service)")
+
     p_cfg = sub.add_parser("config", help="Generate runtime config")
     p_cfg.add_argument("action", choices=["gen"])
 
@@ -49,6 +51,12 @@ def main(argv: list[str] | None = None) -> int:
     p_st.add_argument("--json", action="store_true", dest="as_json")
 
     args = parser.parse_args(argv)
+
+    if args.cmd == "supervise":
+        import os
+        os.environ["CLASHAP_DIRECT"] = "1"
+        from .supervisor import serve
+        return serve()
 
     if args.cmd == "vpn":
         if args.action == "status":

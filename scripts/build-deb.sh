@@ -2,14 +2,14 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="0.1.4"
+VERSION="0.1.5"
 PKG_NAME="clashap_${VERSION}_arm64.deb"
 STAGE="${ROOT_DIR}/build_pkg_stage"
 
 rm -rf "${STAGE}"
 mkdir -p "${STAGE}/DEBIAN"
-mkdir -p "${STAGE}/etc/clashap" "${STAGE}/etc/sudoers.d"
-mkdir -p "${STAGE}/lib/systemd/system"
+mkdir -p "${STAGE}/etc/clashap"
+mkdir -p "${STAGE}/usr/lib/systemd/system"
 mkdir -p "${STAGE}/usr/bin"
 mkdir -p "${STAGE}/usr/lib/clashap/clashap"
 mkdir -p "${STAGE}/usr/share/clashap/fonts"
@@ -18,10 +18,11 @@ mkdir -p "${STAGE}/usr/share/APPLaunch/bin"
 mkdir -p "${STAGE}/usr/share/APPLaunch/share/images"
 
 cp "${ROOT_DIR}/packaging/DEBIAN/control" "${STAGE}/DEBIAN/control"
+cp "${ROOT_DIR}/packaging/DEBIAN/preinst" "${STAGE}/DEBIAN/preinst"
 cp "${ROOT_DIR}/packaging/DEBIAN/postinst" "${STAGE}/DEBIAN/postinst"
 cp "${ROOT_DIR}/packaging/DEBIAN/prerm" "${STAGE}/DEBIAN/prerm"
 cp "${ROOT_DIR}/packaging/DEBIAN/postrm" "${STAGE}/DEBIAN/postrm"
-chmod 0755 "${STAGE}/DEBIAN/postinst" "${STAGE}/DEBIAN/prerm" "${STAGE}/DEBIAN/postrm"
+chmod 0755 "${STAGE}/DEBIAN/preinst" "${STAGE}/DEBIAN/postinst" "${STAGE}/DEBIAN/prerm" "${STAGE}/DEBIAN/postrm"
 
 # Mark settings.json as conffile so upgrades preserve user's SSID/sub_url
 cat > "${STAGE}/DEBIAN/conffiles" <<EOF
@@ -29,13 +30,10 @@ cat > "${STAGE}/DEBIAN/conffiles" <<EOF
 EOF
 
 cp "${ROOT_DIR}/packaging/etc/clashap/settings.json" "${STAGE}/etc/clashap/settings.json"
-chmod 0640 "${STAGE}/etc/clashap/settings.json"
+chmod 0660 "${STAGE}/etc/clashap/settings.json"
 
-cp "${ROOT_DIR}/packaging/etc/sudoers.d/clashap" "${STAGE}/etc/sudoers.d/clashap"
-chmod 0440 "${STAGE}/etc/sudoers.d/clashap"
-
-cp "${ROOT_DIR}/packaging/lib/systemd/system/clashap-mihomo.service" "${STAGE}/lib/systemd/system/"
-cp "${ROOT_DIR}/packaging/lib/systemd/system/clashap-web.service" "${STAGE}/lib/systemd/system/"
+cp "${ROOT_DIR}/packaging/lib/systemd/system/clashap-mihomo.service" "${STAGE}/usr/lib/systemd/system/"
+cp "${ROOT_DIR}/packaging/lib/systemd/system/clashap-web.service" "${STAGE}/usr/lib/systemd/system/"
 
 cp "${ROOT_DIR}/packaging/usr/bin/clashap-ctl" "${STAGE}/usr/bin/clashap-ctl"
 cp "${ROOT_DIR}/packaging/usr/bin/clashap-ui" "${STAGE}/usr/bin/clashap-ui"

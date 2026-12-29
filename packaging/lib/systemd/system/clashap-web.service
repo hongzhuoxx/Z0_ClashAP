@@ -1,9 +1,12 @@
 [Unit]
 Description=Z0_ClashAP - Mobile Web Management UI (port 8088)
-After=network.target
+After=network.target clashap-mihomo.service
+Wants=clashap-mihomo.service
 
 [Service]
 Type=simple
+User=clashap
+Group=clashap
 ExecStart=/usr/bin/clashap-web
 Restart=on-failure
 RestartSec=3
