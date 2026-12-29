@@ -1,6 +1,6 @@
-# ClashAP 上架 Cardputer Zero 商店：准备情况与提交说明
+# Z0_ClashAP 上架 Cardputer Zero 商店：准备情况与提交说明
 
-> 目前只是**准备好材料，尚未提交**。而且当前的 `clashap_0.1.3_arm64.deb` **还不能通过商店的自动校验**（原因见下文），所以先不要提交。
+> 目前只是**准备好材料，尚未提交**。而且当前的 `clashap_0.1.4_arm64.deb` **还不能通过商店的自动校验**（原因见下文），所以先不要提交。
 
 ## 已准备好的材料
 
@@ -14,9 +14,9 @@
 
 ## 可直接复制的商店字段
 
-- 包名 `package_name`：`clashap`（截至 2026-12-28 16:55 北京时间，商店已上架应用和 14 个待审核 PR 中都没有被占用）
-- 应用名 `app_name` / 标题：`ClashAP`（未被占用）
-- 一句话简介 `summary`：`Clash Meta 代理 + Wi-Fi 热点：本机科学上网，热点设备自动走代理，小屏与网页管理`
+- 包名 `package_name`：`clashap`（截至 2026-12-29 检查，官方商店中未被占用）。应用已更名为 **Z0_ClashAP**，但 Debian 包名仍保持 `clashap`，配置目录仍为 `/etc/clashap/`，以便从旧版原地升级并保留订阅和服务
+- 应用名 `app_name` / 标题：`Z0_ClashAP`（未被占用）
+- 一句话简介 `summary`：`Z0_ClashAP：Clash Meta 代理 + Wi-Fi 热点，本机科学上网，热点设备自动走代理`
 - 分类 `categories`：`System Tools`、`Radio & Comms`
 - 许可证 `license`：`GPL-3.0-only`
 - 分享码 `share_code`：`CLAP`（未被占用；备选 `CAP0`、`CAPZ` 也未被占用）
@@ -39,18 +39,18 @@
   - `postinst` 里有 `/etc/sudoers.d/clashap` 这一行，命中了“维护者脚本中出现 /etc/sudoers”的危险模式。
 - 禁止以 root 运行的服务：**不通过**
   - `clashap-mihomo.service` 和 `clashap-web.service` 的 [Service] 段都没有 `User=<非 root 用户>`，官方文档明确写着“应用不允许以 root 运行”，否则发布会被拒。
-- 其他检查均通过：架构 arm64、包含 APPLaunch 的 .desktop、没有 setuid/setgid 文件、没有设备文件、文件名符合 `clashap_0.1.3_arm64.deb` 格式、Maintainer 不是模板占位值。
-- 体积：20,186,932 字节（约 19.3 MiB）。网页上传默认上限 80 MB，命令行上限 2 GiB，**体积没有问题**。
+- 其他检查均通过：架构 arm64、包含 APPLaunch 的 .desktop、没有 setuid/setgid 文件、没有设备文件、文件名符合 `clashap_0.1.4_arm64.deb` 格式、Maintainer 不是模板占位值。
+- 体积：20,200,724 字节（约 19.3 MiB）。网页上传默认上限 80 MB，命令行上限 2 GiB，**体积没有问题**。
 
-## 为什么没有直接改成 v0.1.4
+## 为什么暂不修改权限设计
 
-这三项不通过都和 root 权限有关，而 ClashAP 现在能正常工作，正是靠这些 root 权限：
+这三项不通过都和 root 权限有关，而 Z0_ClashAP 现在能正常工作，正是靠这些 root 权限：
 
 - APPLaunch 通过 `sudo -n` 以 root 身份启动界面，这样才能写 `/dev/fb0`、读键盘、开关代理和热点。
 - mihomo 的 TUN 透明代理需要管理员权限来创建虚拟网卡、修改路由。
 - 网页服务要执行 `systemctl`、`nmcli`、`iptables` 来开关代理和热点。
 
-如果只是把 sudoers 文件和 root 服务删掉或改成普通用户，商店校验能过，但设备上的功能很可能失效。要合规，需要重新设计权限方案（例如让服务以专用用户运行并授予网络 capability，再确认普通用户能否通过 polkit 调用 NetworkManager 和 systemd），然后在真机上完整测试。这会改变目前运行顺畅的版本，所以这次没有改动 .deb，版本仍是 v0.1.3。
+如果只是把 sudoers 文件和 root 服务删掉或改成普通用户，商店校验能过，但设备上的功能很可能失效。要合规，需要重新设计权限方案（例如让服务以专用用户运行并授予网络 capability，再确认普通用户能否通过 polkit 调用 NetworkManager 和 systemd），然后在真机上完整测试。这会改变目前运行顺畅的版本，v0.1.4 只更新了应用名称、图标和界面，保留了原有的权限设计，因此以上三项商店限制仍然存在。
 
 另外，即使自动校验通过，代理/翻墙类工具在首次上架的人工审核中也可能因为合规原因被拒；首次发布还需要在 PR 评论区附上真机运行的演示视频。
 

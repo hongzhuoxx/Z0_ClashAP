@@ -1,4 +1,4 @@
-"""Polished 320x170 native LCD UI for ClashAP on M5Stack Cardputer Zero."""
+"""Polished 320x170 native LCD UI for Z0_ClashAP on M5Stack Cardputer Zero."""
 
 from __future__ import annotations
 
@@ -426,9 +426,9 @@ class ClashAPUI:
         # --- Top Header Bar (0..24) ---
         draw.rectangle((0, 0, W, 24), fill=HEADER_BG)
         draw.line((0, 24, W, 24), fill=BORDER)
-        draw.text((8, 4), "ClashAP", font=self.fonts.title, fill=ACCENT)
+        draw.text((8, 4), "Z0_ClashAP", font=self.fonts.title, fill=ACCENT)
 
-        px = 70
+        px = 8 + int(draw.textlength("Z0_ClashAP", font=self.fonts.title) + 0.999) + 8
         vpn_on = bool(st.get("vpn_on"))
         ap_on = bool(st.get("ap_on"))
         px += draw_pill(
@@ -830,7 +830,7 @@ class ClashAPUI:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="clashap-ui", description="ClashAP 320x170 LCD UI")
+    parser = argparse.ArgumentParser(prog="clashap-ui", description="Z0_ClashAP 320x170 LCD UI")
     parser.add_argument("--preview", metavar="PNG_PATH", help="Render Dashboard preview to PNG and exit")
     parser.add_argument("--preview-tab", type=int, default=0, choices=[0, 1, 2, 3], help="Tab index for --preview")
     parser.add_argument("--preview-all", metavar="DIR", help="Render all 3 tab previews into DIR")

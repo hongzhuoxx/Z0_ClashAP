@@ -1,4 +1,4 @@
-"""Generate the 256x256 ClashAP store icon (dark navy tile, neon cyan / purple, zero overlap)."""
+"""Generate the 256x256 Z0_ClashAP store icon (dark navy tile, neon cyan / purple, zero overlap)."""
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import sys
 
@@ -90,16 +90,16 @@ for fp in (
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
 ):
     try:
-        font = ImageFont.truetype(fp, 28 * S)
+        font = ImageFont.truetype(fp, 26 * S)
         break
     except OSError:
         pass
 if font:
-    text = "ClashAP"
+    text = "Z0_ClashAP"
     bbox = d.textbbox((0, 0), text, font=font)
     tw = bbox[2] - bbox[0]
     x = (W - tw) / 2 - bbox[0]
-    y = 196 * S - bbox[1]
+    y = 195 * S - bbox[1]
     d.text((x + 2 * S, y + 2 * S), text, font=font, fill=(0, 0, 0, 170))
     d.text((x, y), text, font=font, fill=WHITE)
 

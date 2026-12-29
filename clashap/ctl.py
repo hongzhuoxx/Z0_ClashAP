@@ -1,4 +1,4 @@
-"""CLI controller (clashap-ctl) for ClashAP."""
+"""CLI controller (clashap-ctl) for Z0_ClashAP."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from .system import (
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="clashap-ctl", description="ClashAP CLI controller")
+    parser = argparse.ArgumentParser(prog="clashap-ctl", description="Z0_ClashAP CLI controller")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_vpn = sub.add_parser("vpn", help="Control Clash Meta (mihomo) service")

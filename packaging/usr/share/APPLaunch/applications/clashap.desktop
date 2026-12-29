@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=ClashAP
+Name=Z0_ClashAP
 Exec=/usr/bin/sudo -n -- /usr/share/APPLaunch/bin/ClashAP
 Terminal=false
 Icon=share/images/clashap.png

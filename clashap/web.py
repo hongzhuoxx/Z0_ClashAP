@@ -1,4 +1,4 @@
-"""Lightweight mobile-friendly Chinese Web Management UI for ClashAP (port 8088)."""
+"""Lightweight mobile-friendly Chinese Web Management UI for Z0_ClashAP (port 8088)."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
-<title>ClashAP · Cardputer Zero 软路由管理</title>
+<title>Z0_ClashAP · Cardputer Zero 软路由管理</title>
 <style>
   :root {
     --bg: #0b1120; --card: #131c31; --border: #24324d;
@@ -100,7 +100,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <body>
 <div class="wrap">
   <header>
-    <h1>ClashAP · Cardputer Zero</h1>
+    <h1>Z0_ClashAP · Cardputer Zero</h1>
     <div>
       <span id="vpnBadge" class="badge">VPN 关闭</span>
       <span id="apBadge" class="badge">AP 关闭</span>

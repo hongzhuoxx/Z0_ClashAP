@@ -1,4 +1,4 @@
-"""ClashAP - Clash Meta (mihomo) + Wi-Fi AP Hotspot for M5Stack Cardputer Zero."""
+"""Z0_ClashAP - Clash Meta (mihomo) + Wi-Fi AP Hotspot for M5Stack Cardputer Zero."""
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 __mihomo_version__ = "v1.19.36"

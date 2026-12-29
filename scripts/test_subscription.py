@@ -25,8 +25,12 @@ try:
 except ImportError:
     d = None
     print("no pyyaml on box; checking structure textually")
-assert out.count(chr(34)+"ss"+chr(34)) == 2
-assert chr(34)+"vmess"+chr(34) in out and chr(34)+"trojan"+chr(34) in out and chr(34)+"vless"+chr(34) in out and chr(34)+"hysteria2"+chr(34) in out
+if d is not None:
+    types = [p["type"] for p in d["proxies"]]
+    assert types == ["ss", "ss", "vmess", "trojan", "vless", "hysteria2"]
+else:
+    assert out.count(chr(34)+"ss"+chr(34)) == 2
+    assert chr(34)+"vmess"+chr(34) in out and chr(34)+"trojan"+chr(34) in out and chr(34)+"vless"+chr(34) in out and chr(34)+"hysteria2"+chr(34) in out
 assert "HK 01" in out
 plain = normalize_subscription(links)
 assert "节点选择" in plain
