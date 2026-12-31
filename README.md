@@ -48,16 +48,16 @@
 
 ## 中英文设置 / Language
 
-- **首次启动**：如果还没有保存语言，Z0_ClashAP 会先显示“选择语言 / Choose language”。用 `F / `X、`Z / `C 或方向键选择 **中文** 或 **English**，按 `Enter 确认并进入主界面。此时按 `Esc 会暂时使用中文进入主界面，但不保存选择，下次启动仍会询问；按 `Ctrl+Q 可直接退出界面。网页管理端在尚未选择语言时打开，也会显示同样的选择。
-- **机身切换**：在任意页面按 `L；或打开 **4 配置**（`4 Config），选择 **语言**（`Language）并按 `Enter。
+- **首次启动**：如果还没有保存语言，Z0_ClashAP 会先显示“选择语言 / Choose language”。用 **F / X**、**Z / C** 或方向键选择 **中文** 或 **English**，按 **Enter** 确认并进入主界面。此时按 **Esc** 会暂时使用中文进入主界面，但不保存选择，下次启动仍会询问；按 **Ctrl+Q** 可直接退出界面。网页管理端在尚未选择语言时打开，也会显示同样的选择。
+- **机身切换**：在任意页面按 **L**；或打开 **4 配置**（**4 Config**），选择 **语言**（**Language**）并按 **Enter**。
 - **网页切换**：点击网页管理端右上角的语言切换按钮。
-- **保存与同步**：选择保存在 `/etc/clashap/language.json，机身界面与网页端自动同步，重启和升级后仍保留。已保存语言的用户不会再看到首次选择界面。
+- **保存与同步**：选择保存在 **/etc/clashap/language.json**，机身界面与网页端自动同步，重启和升级后仍保留。已保存语言的用户不会再看到首次选择界面。
 - **不翻译的内容**：订阅中的节点名称、策略组名称、自定义热点名称（SSID）和密码保持原样。
-- **重置**：退出应用界面后，在设备上运行 `sudo rm /etc/clashap/language.json，再打开应用或刷新网页，即可重新选择语言。这不会删除订阅和热点设置。
+- **重置**：退出应用界面后，在设备上运行 **sudo rm /etc/clashap/language.json**，再打开应用或刷新网页，即可重新选择语言。这不会删除订阅和热点设置。
 
-On first launch, if no language has been saved, Z0_ClashAP shows **选择语言 / Choose language**. Use `F/`X, `Z/`C or the arrow keys to select **中文** or **English**, then press `Enter. Pressing `Esc uses Chinese for the current session without saving, so the picker appears again next time; `Ctrl+Q exits the interface. The web UI shows the same choice if opened before a language has been selected.
+On first launch, if no language has been saved, Z0_ClashAP shows **选择语言 / Choose language**. Use **F/X**, **Z/C** or the arrow keys to select **中文** or **English**, then press **Enter**. Pressing **Esc** uses Chinese for the current session without saving, so the picker appears again next time; **Ctrl+Q** exits the interface. The web UI shows the same choice if opened before a language has been selected.
 
-To change the language later, press `L on any device screen, select **Language** on the **4 Config** tab and press `Enter, or use the language button in the top-right corner of the web UI. The choice is stored in `/etc/clashap/language.json and synchronized between the device and the web UI. Subscription node and group names, custom hotspot SSIDs, and passwords are not translated. To reset, delete that file with `sudo rm /etc/clashap/language.json and reopen the app or refresh the web page.
+To change the language later, press **L** on any device screen, select **Language** on the **4 Config** tab and press **Enter**, or use the language button in the top-right corner of the web UI. The choice is stored in **/etc/clashap/language.json** and synchronized between the device and the web UI. Subscription node and group names, custom hotspot SSIDs, and passwords are not translated. To reset, delete that file with **sudo rm /etc/clashap/language.json** and reopen the app or refresh the web page.
 
 ## 安装方式 / Installation
 
