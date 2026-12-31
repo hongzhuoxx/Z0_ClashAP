@@ -52,7 +52,8 @@ if [ -n "$LAUNCHER_USER" ]; then
         setfacl -m "u:${LAUNCHER_USER}:rwx" /etc/clashap /var/lib/clashap || true
         setfacl -d -m "u:${LAUNCHER_USER}:rwx" /etc/clashap /var/lib/clashap || true
         for f in /etc/clashap/* /var/lib/clashap/*; do
-            [ -f "$f" ] && setfacl -m "u:${LAUNCHER_USER}:rw" "$f" || true
+            # Remove inherited execute bits before recalculating the ACL mask.
+            [ -f "$f" ] && setfacl -m "u:${LAUNCHER_USER}:rw,g::rw,m::rw" "$f" || true
         done
     fi
 fi

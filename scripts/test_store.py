@@ -2,6 +2,7 @@
 """Check maintainer scripts and simulate installation without changing the host."""
 import importlib.util
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -40,9 +41,19 @@ def simulate(upgrade, removal):
         else:
             os.chmod(base / "etc/clashap", 0o755)
 
+        demo = pwd.getpwuid(os.getuid()).pw_name if shutil.which("setfacl") else "demo"
+        if upgrade and nonroot and shutil.which("setfacl"):
+            directory = base / "etc/clashap"
+            subprocess.run(["setfacl", "-d", "-m", f"u::rwx,u:{demo}:rwx,g::rwx,m::rwx,o::---", str(directory)], check=True)
+            language.unlink()
+            language.write_text('{"language":"en"}\n')
+            language.chmod(0o660)
+            subprocess.run(["setfacl", "-k", str(directory)], check=True)
+            os.chmod(directory, 0o755)
+
         log = base / "commands.log"
         fake = {
-            "getent": 'if [ "$1" = passwd ] && [ "$2" = 1000 ]; then echo demo:x:1000:1000::/tmp:/bin/sh; fi\nexit 0',
+            "getent": 'if [ "$1" = passwd ] && [ "$2" = 1000 ]; then echo USERNAME:x:1000:1000::/tmp:/bin/sh; fi\nexit 0'.replace("USERNAME", demo),
             "systemctl": 'echo "systemctl $*" >> "$TEST_LOG"\nexit 0',
             "pgrep": "exit 1",
         }
@@ -87,6 +98,8 @@ def simulate(upgrade, removal):
             actual = (base / d).stat().st_mode & 0o7777
             assert actual == expected, (d, oct(actual), oct(expected))
         assert settings.read_text() == "demo settings\n"
+        if upgrade and nonroot:
+            assert language.stat().st_mode & 0o777 == 0o660, oct(language.stat().st_mode)
         if upgrade:
             assert language.read_text() == '{"language":"en"}\n'
         else:
