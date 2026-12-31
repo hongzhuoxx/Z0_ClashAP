@@ -1,0 +1,8 @@
+// Installed by the clashap package. Allows the non-root Z0_ClashAP control
+// daemon (user clashap) to start and stop the Wi-Fi hotspot via NetworkManager.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "clashap" &&
+        action.id.indexOf("org.freedesktop.NetworkManager.") == 0) {
+        return polkit.Result.YES;
+    }
+});

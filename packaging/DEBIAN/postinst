@@ -33,7 +33,7 @@ done
 
 # Let the service user own its config and data; keep them group read/write.
 chown -R clashap:clashap /etc/clashap /var/lib/clashap || true
-chmod 2770 /etc/clashap /var/lib/clashap || true
+chmod u=rwx,g=rwxs,o= /etc/clashap /var/lib/clashap || true
 for f in /etc/clashap/* /var/lib/clashap/*; do
     [ -f "$f" ] && chmod g+rw "$f" || true
 done
@@ -61,18 +61,16 @@ fi
 # active local sessions. The control daemon is a system service without a
 # session, so allow the dedicated clashap user to manage NetworkManager.
 if [ -d /usr/share/polkit-1 ] || [ -d /etc/polkit-1 ]; then
-    mkdir -p /etc/polkit-1/rules.d
-    cat > /etc/polkit-1/rules.d/49-clashap.rules <<'RULES'
-// Installed by the clashap package. Allows the non-root Z0_ClashAP control
-// daemon (user clashap) to start and stop the Wi-Fi hotspot via NetworkManager.
-polkit.addRule(function(action, subject) {
-    if (subject.user == "clashap" &&
-        action.id.indexOf("org.freedesktop.NetworkManager.") == 0) {
-        return polkit.Result.YES;
-    }
-});
-RULES
-    chmod 0644 /etc/polkit-1/rules.d/49-clashap.rules
+    (
+        umask 022
+        rules_dir=/etc/polkit-1/rules.d
+        temp_rule="$rules_dir/.49-clashap.tmp"
+        polkit_rule="$rules_dir/49-clashap.rules"
+        mkdir -p "$rules_dir"
+        rm -f "$temp_rule"
+        cat /usr/share/clashap/49-clashap.rules > "$temp_rule"
+        mv -f "$temp_rule" "$polkit_rule"
+    )
 fi
 
 # Generate initial fallback runtime_config.yaml if absent

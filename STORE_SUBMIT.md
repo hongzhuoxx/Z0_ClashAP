@@ -1,6 +1,6 @@
 # Z0_ClashAP 上架 Cardputer Zero 商店：store-nonroot 分支说明
 
-本分支 `store-nonroot` 提供 **v0.1.8 非 root 版本**，用于通过官方商店的自动校验。日常使用的 root 版本仍保留在 `cardputer-zero` 分支（v0.1.9），互不影响。
+本分支 `store-nonroot` 提供 **v0.1.10 非 root 版本**，用于通过官方商店的自动校验。日常使用的 root 版本仍保留在 `cardputer-zero` 分支（v0.1.11），互不影响。
 
 ## 相对 v0.1.4 的权限改动
 
@@ -21,11 +21,11 @@
 
 - 图标：`assets/store_icon_256.png`（翡翠绿 + 暖金，区别于 v0.1.4 的青紫配色）
 - 截图：`assets/screenshots/` 下 4 张
-- 元数据：`app-builder.json`，版本 `0.1.8`
+- 元数据：`app-builder.json`，版本 `0.1.10`
 - 许可证：`GPL-3.0-only`
 
 ## 提交
 
 1. 打开 https://dev.cardputer.cc/ ，用 GitHub 登录。
-2. 上传 `clashap_0.1.8_arm64.deb`，确认网页本地检查通过。
+2. 上传 `clashap_0.1.10_arm64.deb`，确认网页本地检查通过。
 3. 首次上架需要在 PR 评论区附真机运行视频。

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="0.1.8"
+VERSION="0.1.10"
 PKG_NAME="clashap_${VERSION}_arm64.deb"
 STAGE="${ROOT_DIR}/build_pkg_stage"
 
@@ -52,7 +52,11 @@ cp "${ROOT_DIR}/packaging/usr/share/APPLaunch/applications/clashap.desktop" "${S
 cp "${ROOT_DIR}/packaging/usr/share/APPLaunch/bin/ClashAP" "${STAGE}/usr/share/APPLaunch/bin/ClashAP"
 chmod 0755 "${STAGE}/usr/share/APPLaunch/bin/ClashAP"
 
+cp "$ROOT_DIR/packaging/49-clashap.rules" "$STAGE/usr/share/clashap/49-clashap.rules"
+chmod 0644 "$STAGE/usr/share/clashap/49-clashap.rules"
+
 dpkg-deb --build --root-owner-group "${STAGE}" "${ROOT_DIR}/${PKG_NAME}"
+python3 "$ROOT_DIR/scripts/check-store.py" "$ROOT_DIR/$PKG_NAME"
 sha256sum "${ROOT_DIR}/${PKG_NAME}" > "${ROOT_DIR}/${PKG_NAME}.sha256"
 rm -rf "${STAGE}"
 echo "Built ${ROOT_DIR}/${PKG_NAME}"

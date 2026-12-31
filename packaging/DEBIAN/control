@@ -1,5 +1,5 @@
 Package: clashap
-Version: 0.1.8
+Version: 0.1.10
 Section: net
 Priority: optional
 Architecture: arm64

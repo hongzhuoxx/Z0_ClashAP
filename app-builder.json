@@ -1,6 +1,6 @@
 {
   "package_name": "clashap",
-  "version": "0.1.8",
+  "version": "0.1.10",
   "app_name": "Z0_ClashAP",
   "bin_name": "ClashAP",
   "description": "Z0_ClashAP - Clash Meta (mihomo) + Wi-Fi AP hotspot app for M5Stack Cardputer Zero",

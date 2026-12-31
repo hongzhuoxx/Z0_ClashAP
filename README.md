@@ -11,7 +11,7 @@
 
 ---
 
-> **分支说明**：`cardputer-zero` 分支是日常使用的 v0.1.9（后台服务以 root 运行）。本分支 `store-nonroot` 是面向 Cardputer Zero 官方商店的 **v0.1.8 非 root 版本**：
+> **分支说明**：`cardputer-zero` 分支是日常使用的 v0.1.11（后台服务以 root 运行）。本分支 `store-nonroot` 是面向 Cardputer Zero 官方商店的 **v0.1.10 非 root 版本**：
 >
 > - 不再安装 `/etc/sudoers.d/clashap`，桌面入口不再通过 `sudo -n` 启动，APPLaunch 以桌面普通用户直接运行界面；
 > - `clashap-mihomo.service` 与 `clashap-web.service` 都以专用系统用户 `clashap` 运行；
@@ -77,14 +77,14 @@ To change the language later, press **L** on any device screen, select **Languag
 1. 在 Cardputer Zero 开启 `Settings → Developer → ADB`，将左侧 `USB Switch` 拨至 **Slave**，用右侧 Type-C 口连接电脑。
 2. 在电脑终端执行：
 ```bash
-adb push clashap_0.1.8_arm64.deb /tmp/
-adb shell "sudo dpkg -i /tmp/clashap_0.1.8_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.8_arm64.deb"
+adb push clashap_0.1.10_arm64.deb /tmp/
+adb shell "sudo dpkg -i /tmp/clashap_0.1.10_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.10_arm64.deb"
 ```
 
 ### 方式二：局域网 SSH 安装
 ```bash
-scp clashap_0.1.8_arm64.deb <user>@<Cardputer-IP>:/tmp/
-ssh <user>@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.8_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.8_arm64.deb"
+scp clashap_0.1.10_arm64.deb <user>@<Cardputer-IP>:/tmp/
+ssh <user>@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.10_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.10_arm64.deb"
 ```
 
 ## 快速上手 / Quick Start
