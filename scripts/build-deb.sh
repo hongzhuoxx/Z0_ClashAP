@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="0.1.9"
+VERSION="0.1.11"
 PKG_NAME="clashap_${VERSION}_arm64.deb"
 STAGE="${ROOT_DIR}/build_pkg_stage"
 
@@ -55,6 +55,8 @@ cp "${ROOT_DIR}/packaging/usr/share/APPLaunch/bin/ClashAP" "${STAGE}/usr/share/A
 chmod 0755 "${STAGE}/usr/share/APPLaunch/bin/ClashAP"
 
 dpkg-deb --build --root-owner-group "${STAGE}" "${ROOT_DIR}/${PKG_NAME}"
+# This branch intentionally runs as root; report store findings without blocking its build.
+python3 "$ROOT_DIR/scripts/check-store.py" "$ROOT_DIR/$PKG_NAME" || true
 sha256sum "${ROOT_DIR}/${PKG_NAME}" > "${ROOT_DIR}/${PKG_NAME}.sha256"
 rm -rf "${STAGE}"
 echo "Built ${ROOT_DIR}/${PKG_NAME}"

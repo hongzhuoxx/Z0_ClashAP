@@ -67,14 +67,14 @@ To change the language later, press **L** on any device screen, select **Languag
 1. 在 Cardputer Zero 开启 `Settings → Developer → ADB`，将左侧 `USB Switch` 拨至 **Slave**，用右侧 Type-C 口连接电脑。
 2. 在电脑终端执行：
 ```bash
-adb push clashap_0.1.9_arm64.deb /tmp/
-adb shell "sudo dpkg -i /tmp/clashap_0.1.9_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.9_arm64.deb"
+adb push clashap_0.1.11_arm64.deb /tmp/
+adb shell "sudo dpkg -i /tmp/clashap_0.1.11_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.11_arm64.deb"
 ```
 
 ### 方式二：局域网 SSH 安装
 ```bash
-scp clashap_0.1.9_arm64.deb <user>@<Cardputer-IP>:/tmp/
-ssh <user>@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.9_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.9_arm64.deb"
+scp clashap_0.1.11_arm64.deb <user>@<Cardputer-IP>:/tmp/
+ssh <user>@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.11_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.11_arm64.deb"
 ```
 
 ## 快速上手 / Quick Start

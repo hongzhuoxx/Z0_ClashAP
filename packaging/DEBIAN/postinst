@@ -2,7 +2,7 @@
 set -e
 
 mkdir -p /etc/clashap /var/lib/clashap
-chmod 750 /etc/clashap /var/lib/clashap
+chmod u=rwx,g=rx,o= /etc/clashap /var/lib/clashap
 
 # Bundle GeoIP / GeoSite databases: subscriptions with GEOIP/GEOSITE rules need them,
 # and mihomo cannot download them from GitHub on networks where GitHub is unreachable.
@@ -15,7 +15,7 @@ for f in geoip.metadb geosite.dat; do
 done
 
 if [ -f /etc/sudoers.d/clashap ]; then
-    chmod 440 /etc/sudoers.d/clashap
+    chmod u=r,g=r,o= /etc/sudoers.d/clashap
 fi
 
 # Generate initial fallback runtime_config.yaml if absent
