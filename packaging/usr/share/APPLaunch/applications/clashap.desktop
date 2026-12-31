@@ -1,5 +1,8 @@
 [Desktop Entry]
 Name=Z0_ClashAP
+Name[zh_CN]=Z0_ClashAP
+Comment=Clash Meta proxy and Wi-Fi hotspot manager
+Comment[zh_CN]=Clash Meta 代理与 Wi-Fi 热点管理
 Exec=/usr/bin/sudo -n -- /usr/share/APPLaunch/bin/ClashAP
 Terminal=false
 Icon=share/images/clashap.png

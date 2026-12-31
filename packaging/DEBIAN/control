@@ -1,5 +1,5 @@
 Package: clashap
-Version: 0.1.4
+Version: 0.1.7
 Section: net
 Priority: optional
 Architecture: arm64
@@ -9,4 +9,4 @@ Recommends: python3-pil, python3-yaml, iw, iptables
 Description: Z0_ClashAP - Clash Meta (mihomo) + Wi-Fi AP Hotspot app for M5Stack Cardputer Zero
  Dedicated 320x170 LCD + keyboard app integrating mihomo (Clash Meta v1.19.36)
  TUN transparent proxy and NetworkManager 2.4 GHz Wi-Fi AP hotspot control,
- plus a mobile-friendly Chinese Web management UI on port 8088.
+ plus a mobile-friendly Chinese/English Web management UI on port 8088.

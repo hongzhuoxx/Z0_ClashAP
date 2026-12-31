@@ -21,7 +21,7 @@
 
 ## 核心特性 / Features
 
-- **原生 320×170 中文小屏 UI**：直接渲染至 `/dev/fb0`（自动适配 RGB565 / RGB888 / XRGB8888），内置中文字库，专为 Cardputer Zero 46 键实体键盘优化。
+- **原生 320×170 中英文小屏 UI**：直接渲染至 `/dev/fb0`（自动适配 RGB565 / RGB888 / XRGB8888），内置中文字库，专为 Cardputer Zero 46 键实体键盘优化。
 - **前后台完全分离**：通过 `systemd` 托管 `clashap-mihomo.service` 和 `clashap-web.service`，由 `NetworkManager` 管理热点。在 APPLaunch 中打开应用配置完毕后直接按 `Esc` 退出，**代理和热点继续在后台稳定运行**。
 - **四大功能页**：
   1. **总览**：一键开关 Clash Meta 代理（实时 ↑/↓ 速率）、一键开关 Wi-Fi 热点、切换代理模式（规则 / 全局 / 直连），底部显示本机 IP 与已连设备数。
@@ -29,7 +29,7 @@
   3. **设备**：实时查看本机各网卡 IP（网口 / Wi-Fi / 热点）及已连入热点的终端列表（IP + 主机名 / MAC）。
   4. **配置**：查看热点 SSID、密码、热点 IP 与上行网卡，一键重载配置或更新订阅。
 - **单包开箱即用**：内置 `mihomo v1.19.36` (linux-arm64) 核心与离线 `geoip.metadb` / `geosite.dat` 数据库，无外网环境下也能正常加载 `GEOIP` / `GEOSITE` 规则；合并配置时完整保留订阅原生的 `dns`（含 `proxy-server-nameserver` 等字段），并兼容 Clash YAML、Base64 与常见节点链接列表。
-- **手机/电脑中文网页管理端（端口 `8088`）**：免在掌机小键盘输入长链接，浏览器打开 `http://<Cardputer-IP>:8088`（连热点时为 `http://10.42.0.1:8088`）即可粘贴订阅、切换节点与测速、修改热点 SSID/密码、查看已连设备 IP。
+- **手机/电脑中英文网页管理端（端口 `8088`）**：免在掌机小键盘输入长链接，浏览器打开 `http://<Cardputer-IP>:8088`（连热点时为 `http://10.42.0.1:8088`）即可粘贴订阅、切换节点与测速、修改热点 SSID/密码、查看已连设备 IP。
 
 > **升级说明**：应用显示名称为 `Z0_ClashAP`，Debian 底层包名保持为 `clashap`、配置目录保持为 `/etc/clashap/`，直接安装新版 `.deb` 即可原地无损升级，保留已保存的订阅与设置。
 
@@ -43,7 +43,14 @@
 | `G` | 节点页切换策略组 |
 | `T` 或 `Space` | 节点页测试延迟 |
 | `R` | 设备页手动刷新 IP 与已连设备列表 |
+| `L` | 切换中文 / English（任意页面） |
 | `Esc` 或 `Ctrl+Q` | 退出界面（后台代理与热点继续运行） |
+
+## 语言切换 / Language
+
+默认语言为中文。在机身任意页面按 L，或在 **4 配置** 页选择 **语言** 并按 Enter，即可切换中文 / English。网页管理端右上角也有语言切换按钮。选择会保存在 /etc/clashap/language.json，机身与网页同步，重启后保留。订阅中的节点名称和自定义热点名称保持原样。
+
+The default language is Chinese. Press **L** on any device screen, or select **Language** on the **4 Config** tab and press **Enter**. The web UI has a language button in the top-right corner. The choice is saved and shared between the device and the web UI.
 
 ## 安装方式 / Installation
 
@@ -53,14 +60,14 @@
 1. 在 Cardputer Zero 开启 `Settings → Developer → ADB`，将左侧 `USB Switch` 拨至 **Slave**，用右侧 Type-C 口连接电脑。
 2. 在电脑终端执行：
 ```bash
-adb push clashap_0.1.4_arm64.deb /tmp/
-adb shell "sudo dpkg -i /tmp/clashap_0.1.4_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.4_arm64.deb"
+adb push clashap_0.1.7_arm64.deb /tmp/
+adb shell "sudo dpkg -i /tmp/clashap_0.1.7_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.7_arm64.deb"
 ```
 
 ### 方式二：局域网 SSH 安装
 ```bash
-scp clashap_0.1.4_arm64.deb <user>@<Cardputer-IP>:/tmp/
-ssh <user>@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.4_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.4_arm64.deb"
+scp clashap_0.1.7_arm64.deb <user>@<Cardputer-IP>:/tmp/
+ssh <user>@<Cardputer-IP> "sudo dpkg -i /tmp/clashap_0.1.7_arm64.deb && sudo apt-get -f install -y && rm -f /tmp/clashap_0.1.7_arm64.deb"
 ```
 
 ## 快速上手 / Quick Start
