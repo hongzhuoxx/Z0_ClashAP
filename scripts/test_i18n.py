@@ -159,7 +159,12 @@ def main() -> None:
     try:
         html = request("/")
         assert 'id="langBtn"' in html and "__CLASHAP_I18N__" not in html
-        snippets = re.findall(r">([^<>]+)<", html.split("<style>")[0] + html.split("</style>")[1].split("<script>")[0])
+        # The initial picker is intentionally bilingual; exclude it from this check.
+        static_html = html
+        start = static_html.index('<div id="languagePicker"')
+        end = static_html.index("<script>", start)
+        static_html = static_html[:start] + static_html[end:]
+        snippets = re.findall(r">([^<>]+)<", static_html.split("<style>")[0] + static_html.split("</style>")[1].split("<script>")[0])
         for snippet in snippets:
             text = snippet.strip()
             if CJK.search(text) and text != "中文 / English":
