@@ -1,4 +1,4 @@
-"""Lightweight mobile-friendly Chinese Web Management UI for Z0_ClashAP (port 8088)."""
+"""Lightweight mobile-friendly bilingual Web Management UI for Z0_ClashAP (port 8088)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 from .api import MihomoAPI, format_speed
 from .config import has_user_config, load_settings, read_user_config, save_settings, write_user_config
+from . import i18n
 from .nodes import get_groups
 from .system import (
     get_status,
@@ -41,7 +42,9 @@ HTML_PAGE = """<!DOCTYPE html>
     background: var(--bg); color: var(--text); line-height: 1.5; padding: 14px;
   }
   .wrap { max-width: 760px; margin: 0 auto; }
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 8px; flex-wrap: wrap; }
+  .header-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  #langBtn { padding: 4px 10px; font-size: 12px; border: 1px solid var(--blue); color: var(--blue); }
   h1 { font-size: 20px; margin: 0; letter-spacing: 0.3px; }
   .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; font-weight: 600; background: #1e293b; color: var(--muted); }
   .badge.on { background: rgba(16,185,129,.18); color: var(--green); }
@@ -101,9 +104,10 @@ HTML_PAGE = """<!DOCTYPE html>
 <div class="wrap">
   <header>
     <h1>Z0_ClashAP · Cardputer Zero</h1>
-    <div>
+    <div class="header-actions">
       <span id="vpnBadge" class="badge">VPN 关闭</span>
       <span id="apBadge" class="badge">AP 关闭</span>
+      <button id="langBtn" type="button" onclick="toggleLanguage()" data-no-i18n aria-label="中文 / English">中文 / English</button>
     </div>
   </header>
 
@@ -187,6 +191,97 @@ HTML_PAGE = """<!DOCTYPE html>
 <div id="toast" class="toast"></div>
 
 <script>
+const I18N = __CLASHAP_I18N__;
+let currentLang = I18N.lang;
+const i18nPatterns = I18N.patterns.map(p => ({key:p.key, re:new RegExp('^(?:' + p.source + ')$', 's'), indices:p.indices}));
+function fmt(template, args) {
+  let out = ''; let pos = 0; while (pos < template.length) { const start = template.indexOf('{', pos); const end = start < 0 ? -1 : template.indexOf('}', start + 1); if (start < 0 || end < 0) break; const key = template.slice(start + 1, end); out += template.slice(pos, start); out += /^[0-9]+$/.test(key) ? String(args[Number(key)]) : template.slice(start, end + 1); pos = end + 1; } return out + template.slice(pos);
+}
+function tr(text, ...args) {
+  if (typeof text !== 'string') return text;
+  const selected = currentLang === 'en' && Object.prototype.hasOwnProperty.call(I18N.en, text) ? I18N.en[text] : text;
+  return args.length ? fmt(selected, args) : selected;
+}
+function translate(text, depth=0) {
+  if (typeof text !== 'string' || currentLang !== 'en' || !text) return text;
+  if (Object.prototype.hasOwnProperty.call(I18N.en, text)) return I18N.en[text];
+  if (depth > 4) return text;
+  for (const p of i18nPatterns) {
+    const m = p.re.exec(text);
+    if (!m) continue;
+    const args = [];
+    p.indices.forEach((idx, i) => {
+      args[idx] = I18N.nested.includes(p.key) ? translate(m[i+1], depth+1) : m[i+1];
+    });
+    return fmt(I18N.en[p.key], args);
+  }
+  return text;
+}
+const staticTexts = [];
+const staticAttrs = [];
+(function collectStaticText() {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = walker.nextNode())) {
+    const parent = n.parentElement;
+    if (!parent || parent.closest('script,style,textarea,[data-no-i18n],#vpnBadge,#apBadge,#clientsText,#cliCount,#localIps,#clientList,#nodesList,#nodesNotice')) continue;
+    const value = n.nodeValue;
+    const key = value.trim();
+    if (/[\u4e00-\u9fff]/.test(key)) staticTexts.push({node:n, value:value, key:key});
+  }
+  document.querySelectorAll('[placeholder]').forEach(el => {
+    const value = el.getAttribute('placeholder');
+    if (/[\u4e00-\u9fff]/.test(value)) staticAttrs.push({el:el, value:value});
+  });
+})();
+const originalTitle = document.title;
+function applyLanguage(lang, rerender=true) {
+  if (lang !== 'zh' && lang !== 'en') return;
+  const changed = currentLang !== lang || !window._languageApplied;
+  currentLang = lang;
+  window._languageApplied = true;
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  document.title = tr(originalTitle);
+  document.getElementById('langBtn').textContent = lang === 'en' ? 'English → 中文' : '中文 → English';
+  if (!changed) return;
+  for (const item of staticTexts) {
+    item.node.nodeValue = item.value.replace(item.key, () => tr(item.key));
+  }
+  for (const item of staticAttrs) item.el.setAttribute('placeholder', tr(item.value));
+  if (rerender && typeof window.onLanguageChanged === 'function') window.onLanguageChanged();
+}
+let languageSaving = false;
+let languageRevision = 0;
+async function toggleLanguage() {
+  if (languageSaving) return;
+  languageSaving = true;
+  languageRevision++;
+  const lang = currentLang === 'en' ? 'zh' : 'en';
+  try {
+    const r = await fetch('/api/language', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({language:lang})
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(translate(d.message || '操作失败'));
+    applyLanguage(d.language);
+  } catch(e) {
+    if (typeof toast === 'function') toast(tr('保存语言设置失败: {0}', e.message || e));
+  } finally {
+    languageSaving = false;
+  }
+}
+async function syncLanguage() {
+  if (languageSaving) return;
+  const revision = languageRevision;
+  try {
+    const r = await fetch('/api/language', {cache:'no-store'});
+    const d = await r.json();
+    if (!languageSaving && revision === languageRevision && r.ok) applyLanguage(d.language);
+  } catch(e) {}
+}
+</script>
+<script>
 let groupsData = [];
 function esc(t) {
   return String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -199,33 +294,33 @@ function toast(msg) {
   window._t = setTimeout(() => el.style.display = 'none', 3200);
 }
 async function post(url, body) {
-  toast('处理中...');
+  toast(tr('处理中...'));
   try {
     const r = await fetch(url, {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify(body || {})
     });
     const d = await r.json();
-    toast(d.message || (d.ok ? '操作成功' : '操作失败'));
+    toast(translate(d.message) || (d.ok ? tr('操作成功') : tr('操作失败')));
     await refresh();
-  } catch (e) { toast('请求失败: ' + e); }
+  } catch (e) { toast(tr('请求失败: {0}', e)); }
 }
 async function updateSub() {
   const url = document.getElementById('subUrl').value.trim();
-  if (!url) return toast('请先输入订阅链接');
+  if (!url) return toast(tr('请先输入订阅链接'));
   await post('/api/subscription', {url});
 }
 async function saveAp() {
   const ap_ssid = document.getElementById('apSsid').value.trim();
   const ap_password = document.getElementById('apPass').value.trim();
-  if (ap_password.length < 8) return toast('密码至少需要 8 位字符');
+  if (ap_password.length < 8) return toast(tr('密码至少需要 8 位字符'));
   await post('/api/settings', {ap_ssid, ap_password});
 }
 async function loadYaml() {
   const r = await fetch('/api/yaml');
   const d = await r.json();
   document.getElementById('yamlBox').value = d.yaml || '';
-  toast('已加载当前配置');
+  toast(tr('已加载当前配置'));
 }
 async function saveYaml() {
   const yaml = document.getElementById('yamlBox').value;
@@ -242,7 +337,7 @@ function onGroupChange() {
 function delayText(n) {
   const d = (n.name in localDelays) ? localDelays[n.name] : n.delay;
   if (d === undefined || d === null) return '';
-  return d > 0 ? (d + 'ms') : '超时';
+  return d > 0 ? (d + 'ms') : tr('超时');
 }
 function renderNodes() {
   const sel = document.getElementById('groupSel');
@@ -262,8 +357,8 @@ function renderNodes() {
     div.appendChild(right);
     div.title = n.type || '';
     div.onclick = async () => {
-      if (!vpnOn) return toast('请先启动 Clash Meta 再切换节点');
-      if (g.selectable === false) return toast('该组为自动选择组，请切换到手动选择组');
+      if (!vpnOn) return toast(tr('请先启动 Clash Meta 再切换节点'));
+      if (g.selectable === false) return toast(tr('该组为自动选择组，请切换到手动选择组'));
       if (n.name.startsWith('[provider]')) return;
       await post('/api/select', {group: g.name, name: n.name});
       await loadNodes();
@@ -279,19 +374,19 @@ async function loadNodes() {
   const src = document.getElementById('nodesSrc');
   const notice = document.getElementById('nodesNotice');
   const startBtn = document.getElementById('startVpnBtn');
-  src.textContent = pd.source === 'live' ? '实时' : (pd.source === 'config' ? '来自订阅配置' : '');
+  src.textContent = pd.source === 'live' ? tr('实时') : (pd.source === 'config' ? tr('来自订阅配置') : '');
   startBtn.style.display = vpnOn ? 'none' : '';
   if (!groupsData.length) {
-    notice.textContent = pd.has_user_config ? '订阅中没有解析到节点，请检查订阅内容后重新更新' : '尚未导入订阅，请先在上方填写订阅链接';
+    notice.textContent = pd.has_user_config ? tr('订阅中没有解析到节点，请检查订阅内容后重新更新') : tr('尚未导入订阅，请先在上方填写订阅链接');
   } else if (!vpnOn) {
-    notice.textContent = 'Clash Meta 未启动：以下为订阅配置中的节点，启动后即可切换与测速';
+    notice.textContent = tr('Clash Meta 未启动：以下为订阅配置中的节点，启动后即可切换与测速');
   } else {
     notice.textContent = '';
   }
   const sel = document.getElementById('groupSel');
   const prev = selectedGroup || sel.value;
   sel.innerHTML = groupsData.map(g => {
-    const tag = g.selectable === false ? ' [自动]' : '';
+    const tag = g.selectable === false ? tr(' [自动]') : '';
     return '<option value="' + esc(g.name) + '">' + esc(g.name) + tag + (g.now ? ' → ' + esc(g.now) : '') + ' (' + g.nodes.length + ')</option>';
   }).join('');
   if (prev && groupsData.some(g => g.name === prev)) sel.value = prev;
@@ -300,12 +395,12 @@ async function loadNodes() {
 }
 async function testAll() {
   if (testingAll) return;
-  if (!vpnOn) return toast('请先启动 Clash Meta 再测速');
+  if (!vpnOn) return toast(tr('请先启动 Clash Meta 再测速'));
   const sel = document.getElementById('groupSel');
   const g = groupsData.find(x => x.name === sel.value) || groupsData[0];
   if (!g) return;
   testingAll = true;
-  toast('正在测试 ' + g.nodes.length + ' 个节点...');
+  toast(tr('正在测试 {0} 个节点...', g.nodes.length));
   try {
     const r = await fetch('/api/delay', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -314,8 +409,8 @@ async function testAll() {
     const d = await r.json();
     Object.assign(localDelays, d.delays || {});
     renderNodes();
-    toast('测速完成');
-  } catch (e) { toast('测速失败: ' + e); }
+    toast(tr('测速完成'));
+  } catch (e) { toast(tr('测速失败: {0}', e)); }
   testingAll = false;
 }
 async function refresh() {
@@ -323,17 +418,17 @@ async function refresh() {
     const r = await fetch('/api/status');
     const s = await r.json();
     const vb = document.getElementById('vpnBadge');
-    vb.textContent = s.vpn_on ? 'VPN 运行中' : 'VPN 关闭';
+    vb.textContent = s.vpn_on ? tr('VPN 运行中') : tr('VPN 关闭');
     vb.className = 'badge' + (s.vpn_on ? ' on' : '');
     const ab = document.getElementById('apBadge');
-    ab.textContent = s.ap_on ? 'AP 运行中' : 'AP 关闭';
+    ab.textContent = s.ap_on ? tr('AP 运行中') : tr('AP 关闭');
     ab.className = 'badge' + (s.ap_on ? ' ap' : '');
     document.getElementById('speed').textContent = '↑' + s.up_text + ' ↓' + s.down_text;
     document.getElementById('modeText').textContent = s.mode.toUpperCase();
-    document.getElementById('subText').textContent = s.has_user_config ? (s.sub_updated_at || '已导入本地配置') : '未导入订阅';
+    document.getElementById('subText').textContent = s.has_user_config ? (s.sub_updated_at || tr('已导入本地配置')) : tr('未导入订阅');
     document.getElementById('ssidText').textContent = s.ap_ssid;
     document.getElementById('netText').textContent = s.ap_ip + ' / ' + s.upstream;
-    document.getElementById('clientsText').textContent = s.ap_clients + ' 台';
+    document.getElementById('clientsText').textContent = tr('{0} 台', s.ap_clients);
     ['rule','global','direct'].forEach(m => {
       document.getElementById('m-' + m).className = (s.mode === m) ? 'active' : '';
     });
@@ -345,19 +440,19 @@ async function refresh() {
     const ipBox = document.getElementById('localIps');
     const ips = s.local_ips || [];
     ipBox.innerHTML = ips.length ? ips.map(it =>
-      '<div class="ip-chip"><div class="lbl">' + esc(it.label) + ' · ' + esc(it.iface) + '</div><div class="val">' + esc(it.ip) + '</div></div>'
-    ).join('') : '<div class="ip-chip"><div class="lbl">本机</div><div class="val">无网络 IP</div></div>';
+      '<div class="ip-chip"><div class="lbl">' + esc(tr(it.label)) + ' · ' + esc(it.iface) + '</div><div class="val">' + esc(it.ip) + '</div></div>'
+    ).join('') : '<div class="ip-chip"><div class="lbl">' + esc(tr('本机')) + '</div><div class="val">' + esc(tr('无网络 IP')) + '</div></div>';
     const clients = s.ap_client_list || [];
-    document.getElementById('cliCount').textContent = clients.length + ' 台';
+    document.getElementById('cliCount').textContent = tr('{0} 台', clients.length);
     const cBox = document.getElementById('clientList');
     if (!s.ap_on) {
-      cBox.innerHTML = '<div class="kv"><span>热点未开启</span></div>';
+      cBox.innerHTML = '<div class="kv"><span>' + esc(tr('热点未开启')) + '</span></div>';
     } else if (!clients.length) {
-      cBox.innerHTML = '<div class="kv"><span>暂无设备连接热点</span></div>';
+      cBox.innerHTML = '<div class="kv"><span>' + esc(tr('暂无设备连接热点')) + '</span></div>';
     } else {
       cBox.innerHTML = clients.map(c =>
-        '<div class="cli-row"><span class="mono"><strong>' + esc(c.ip || '未分配 IP') + '</strong></span>' +
-        '<span>' + esc(c.hostname || '未知设备') + '</span>' +
+        '<div class="cli-row"><span class="mono"><strong>' + esc(c.ip || tr('未分配 IP')) + '</strong></span>' +
+        '<span>' + esc(c.hostname || tr('未知设备')) + '</span>' +
         '<span class="mono" style="color:var(--muted)">' + esc(c.mac || '') + '</span></div>'
       ).join('');
     }
@@ -365,8 +460,14 @@ async function refresh() {
     await loadNodes();
   } catch (e) {}
 }
+window.onLanguageChanged = () => {
+  document.getElementById('toast').style.display = 'none';
+  refresh();
+};
+applyLanguage(currentLang, false);
 refresh();
 setInterval(refresh, 5000);
+setInterval(syncLanguage, 1500);
 </script>
 </body>
 </html>
@@ -399,12 +500,19 @@ class ClashAPWebHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/" or path == "/index.html":
-            body = HTML_PAGE.encode("utf-8")
+            catalog = i18n.web_catalog()
+            catalog["lang"] = i18n.get_lang()
+            embedded = json.dumps(catalog, ensure_ascii=False).replace("<", "\\u003c")
+            body = HTML_PAGE.replace("__CLASHAP_I18N__", embedded).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            return
+
+        if path == "/api/language":
+            self._send_json(200, {"ok": True, "language": i18n.get_lang()})
             return
 
         if path == "/api/status":
@@ -436,6 +544,19 @@ class ClashAPWebHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = urlparse(self.path).path
         data = self._read_json()
+
+        if path == "/api/language":
+            lang = data.get("language")
+            if lang not in ("zh", "en"):
+                self._send_json(400, {"ok": False, "message": "无效语言"})
+                return
+            try:
+                i18n.save_lang(lang)
+            except OSError as exc:
+                self._send_json(500, {"ok": False, "message": f"保存语言设置失败: {exc}"})
+                return
+            self._send_json(200, {"ok": True, "language": lang})
+            return
 
         if path == "/api/vpn":
             act = str(data.get("action", "toggle"))

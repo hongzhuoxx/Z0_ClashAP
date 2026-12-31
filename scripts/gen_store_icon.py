@@ -1,5 +1,5 @@
-"""Generate the 256x256 Z0_ClashAP store icon (v0.1.5 non-root: deep teal-slate tile, emerald / gold, zero overlap)."""
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+"""Generate the 256x256 Z0_ClashAP store icon (emerald / gold)."""
+from PIL import Image, ImageDraw, ImageFilter
 import sys
 
 S = 4  # supersampling
@@ -56,21 +56,31 @@ def glow_layer(draw_fn, blur):
     return layer.filter(ImageFilter.GaussianBlur(blur))
 
 
-# Zone 1 (Top): Wi-Fi AP arcs, y ~ 26..83
-cx, cy = 128 * S, 76 * S
+# Large centered emblem without a wordmark: lightning bolt flanked by Wi-Fi waves.
+import math
+
+
+def rounded_arc(dd, cx, cy, r, start, end, col, w):
+    dd.arc(((cx - r) * S, (cy - r) * S, (cx + r) * S, (cy + r) * S),
+           start=start % 360, end=end, fill=col, width=round(w * S))
+    rc = r - w / 2.0
+    for ang in (start, end):
+        a = math.radians(ang)
+        x, y = cx + rc * math.cos(a), cy + rc * math.sin(a)
+        dd.ellipse(((x - w / 2) * S, (y - w / 2) * S,
+                    (x + w / 2) * S, (y + w / 2) * S), fill=col)
 
 
 def arcs(dd, color_outer=EMERALD, color_inner=GOLD):
-    for r, col, wdt in ((50, color_outer, 8), (34, color_inner, 8), (18, color_outer, 8)):
-        dd.arc((cx - r * S, cy - r * S, cx + r * S, cy + r * S), start=225, end=315, fill=col, width=wdt * S)
-    dd.ellipse((cx - 5.5 * S, cy - 5.5 * S, cx + 5.5 * S, cy + 5.5 * S), fill=WHITE)
+    for r, col in ((101, color_outer), (75, color_inner)):
+        rounded_arc(dd, 128, 128, r, 140, 220, col, 14)
+        rounded_arc(dd, 128, 128, r, 320, 400, col, 14)
 
 
-img = Image.alpha_composite(img, glow_layer(arcs, 5 * S))
+img = Image.alpha_composite(img, glow_layer(arcs, 6 * S))
 arcs(ImageDraw.Draw(img))
 
-# Zone 2 (Middle): Lightning bolt, y = 96..178 (clear gap from both arcs and wordmark)
-bolt = [(134, 96), (96, 143), (124, 143), (118, 178), (160, 129), (132, 129)]
+bolt = [(145, 30), (78, 137), (121, 137), (109, 226), (179, 111), (135, 111)]
 bolt = [(x * S, y * S) for x, y in bolt]
 
 
@@ -81,28 +91,8 @@ def bolt_glow(dd):
 img = Image.alpha_composite(img, glow_layer(bolt_glow, 7 * S))
 d = ImageDraw.Draw(img)
 d.polygon(bolt, fill=(245, 158, 11, 255))
-d.line(bolt + [bolt[0]], fill=EMERALD, width=14, joint="curve")
-
-# Zone 3 (Bottom): Wordmark, y = 194..224
-font = None
-for fp in (
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-):
-    try:
-        font = ImageFont.truetype(fp, 26 * S)
-        break
-    except OSError:
-        pass
-if font:
-    text = "Z0_ClashAP"
-    bbox = d.textbbox((0, 0), text, font=font)
-    tw = bbox[2] - bbox[0]
-    x = (W - tw) / 2 - bbox[0]
-    y = 195 * S - bbox[1]
-    d.text((x + 2 * S, y + 2 * S), text, font=font, fill=(0, 0, 0, 170))
-    d.text((x, y), text, font=font, fill=WHITE)
+d.line(bolt + [bolt[0]], fill=EMERALD, width=5 * S, joint="curve")
 
 img = img.resize((256, 256), Image.LANCZOS)
 img.save(out, optimize=True)
-print("wrote", out, img.size, img.mode, "font:", bool(font))
+print("wrote", out, img.size, img.mode)

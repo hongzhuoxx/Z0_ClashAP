@@ -27,6 +27,7 @@ KEY_ENTER = 28
 KEY_LEFTCTRL = 29
 KEY_F = 33
 KEY_G = 34
+KEY_L = 38
 KEY_Z = 44
 KEY_X = 45
 KEY_C = 46
@@ -56,6 +57,7 @@ KEY_MAP = {
     KEY_T: "TEST",
     KEY_G: "GROUP",
     KEY_R: "REFRESH",
+    KEY_L: "LANG",
     KEY_1: "TAB1",
     KEY_2: "TAB2",
     KEY_3: "TAB3",
@@ -100,6 +102,8 @@ class KeyboardInput:
                     continue
                 if code == KEY_Q and self._ctrl_down:
                     return "QUIT"
+                if code == KEY_L and value == 2:
+                    continue  # Toggle language once per press.
                 if code in KEY_MAP:
                     return KEY_MAP[code]
         return None

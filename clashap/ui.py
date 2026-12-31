@@ -15,6 +15,8 @@ from PIL import Image, ImageDraw, ImageFont
 from .api import MihomoAPI, format_speed
 from .config import load_settings, save_settings
 from .fb import Framebuffer
+from . import i18n
+from .i18n import get_lang, tr, translate
 from .input import KeyboardInput
 from .nodes import get_groups
 from .system import (
@@ -162,6 +164,8 @@ class ClashAPUI:
         self.groups_source = "none"
         self._lock = threading.Lock()
         self._stop = False
+        if preview:
+            i18n.set_preview_lang("zh")
 
     def set_toast(self, msg: str, duration: float = 2.4) -> None:
         self.toast_msg = msg
@@ -255,17 +259,28 @@ class ClashAPUI:
                 ok, msg = fn()
                 self.set_toast(msg, 2.6 if ok else 3.5)
             except Exception as exc:
-                self.set_toast(f"错误: {exc}", 3.5)
+                self.set_toast(tr('错误: {0}', exc), 3.5)
             finally:
                 self.refresh_data()
                 self.busy = False
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def toggle_language(self) -> None:
+        try:
+            lang = i18n.toggle_lang()
+        except OSError as exc:
+            self.set_toast(f"保存语言设置失败: {exc}", 3.5)
+            return
+        self.set_toast("Language changed to English" if lang == "en" else "语言已切换为中文", 1.8)
+
     def handle_key(self, key: str) -> bool:
         """Return False when user requests exit."""
         if key in ("ESC", "QUIT"):
             return False
+        if key == "LANG":
+            self.toggle_language()
+            return True
         if key == "TAB1":
             self.tab = 0
             return True
@@ -285,7 +300,7 @@ class ClashAPUI:
             self.tab = (self.tab + 1) % 4
             return True
         if key == "REFRESH":
-            self._run_async("正在刷新状态...", lambda: (True, "状态已刷新"))
+            self._run_async(tr('正在刷新状态...'), lambda: (True, tr('状态已刷新')))
             return True
 
         with self._lock:
@@ -300,14 +315,14 @@ class ClashAPUI:
             elif key in ("ENTER", "SPACE"):
                 if self.dash_idx == 0:
                     if st["vpn_on"]:
-                        self._run_async("正在关闭 Clash Meta...", stop_vpn)
+                        self._run_async(tr('正在关闭 Clash Meta...'), stop_vpn)
                     else:
-                        self._run_async("正在启动 Clash Meta...", start_vpn)
+                        self._run_async(tr('正在启动 Clash Meta...'), start_vpn)
                 elif self.dash_idx == 1:
                     if st["ap_on"]:
-                        self._run_async("正在关闭 Wi-Fi 热点...", stop_ap)
+                        self._run_async(tr('正在关闭 Wi-Fi 热点...'), stop_ap)
                     else:
-                        self._run_async("正在开启 Wi-Fi 热点...", start_ap)
+                        self._run_async(tr('正在开启 Wi-Fi 热点...'), start_ap)
                 elif self.dash_idx == 2:
                     cur = str(st.get("mode", "rule")).lower()
                     nxt = MODES_CYCLE[(MODES_CYCLE.index(cur) + 1) % len(MODES_CYCLE)] if cur in MODES_CYCLE else "rule"
@@ -321,18 +336,18 @@ class ClashAPUI:
                                 secret=str(settings.get("api_secret", "")),
                             )
                             api.set_mode(nxt)
-                        return True, f"模式已切为 {MODE_LABELS.get(nxt, nxt)}"
+                        return True, tr('模式已切为 {0}', tr(MODE_LABELS.get(nxt, nxt)))
 
-                    self._run_async("切换代理模式...", _switch_mode)
+                    self._run_async(tr('切换代理模式...'), _switch_mode)
                 elif self.dash_idx == 3:
-                    self.set_toast(f"浏览器打开 http://{st['primary_ip']}:{st['web_port']}", 3.2)
+                    self.set_toast(tr('浏览器打开 http://{0}:{1}', st['primary_ip'], st['web_port']), 3.2)
 
         elif self.tab == 1:
             source = self.groups_source
             if not st.get("vpn_on"):
                 # Proxy stopped: Enter starts Clash Meta so nodes become switchable
                 if key == "ENTER":
-                    self._run_async("正在启动 Clash Meta...", start_vpn)
+                    self._run_async(tr('正在启动 Clash Meta...'), start_vpn)
                 elif groups:
                     cur_g = groups[self.group_idx]
                     nodes = cur_g["nodes"]
@@ -361,7 +376,7 @@ class ClashAPUI:
                 target = nodes[self.node_idx]["name"]
                 gname = cur_g["name"]
                 if not cur_g.get("selectable", True):
-                    self.set_toast(f"{gname} 为自动组，按 G 切到手动选择组", 3.0)
+                    self.set_toast(tr('{0} 为自动组，按 G 切到手动选择组', gname), 3.0)
                     return True
                 if target.startswith("[provider]"):
                     return True
@@ -374,9 +389,9 @@ class ClashAPUI:
                         secret=str(settings.get("api_secret", "")),
                     )
                     ok = api.select_proxy(gname, target)
-                    return ok, f"已切换: {target}" if ok else "切换节点失败"
+                    return ok, tr('已切换: {0}', target) if ok else tr('切换节点失败')
 
-                self._run_async(f"切换 {target}...", _sel)
+                self._run_async(tr('切换 {0}...', target), _sel)
             elif key in ("TEST", "SPACE") and nodes:
                 target = nodes[self.node_idx]["name"]
                 if target.startswith("[provider]"):
@@ -390,9 +405,9 @@ class ClashAPUI:
                         secret=str(settings.get("api_secret", "")),
                     )
                     ms = api.test_delay(target)
-                    return (ms > 0), (f"{target}: {ms}ms" if ms > 0 else f"{target}: 超时")
+                    return (ms > 0), (f"{target}: {ms}ms" if ms > 0 else tr('{0}: 超时', target))
 
-                self._run_async(f"测速 {target}...", _test)
+                self._run_async(tr('测速 {0}...', target), _test)
 
         elif self.tab == 2:
             clients = list(st.get("ap_client_list") or [])
@@ -404,14 +419,16 @@ class ClashAPUI:
 
         elif self.tab == 3:
             if key == "UP":
-                self.cfg_idx = (self.cfg_idx - 1) % 2
+                self.cfg_idx = (self.cfg_idx - 1) % 3
             elif key == "DOWN":
-                self.cfg_idx = (self.cfg_idx + 1) % 2
+                self.cfg_idx = (self.cfg_idx + 1) % 3
             elif key in ("ENTER", "SPACE"):
                 if self.cfg_idx == 0:
-                    self._run_async("正在重载 Clash 配置...", reload_vpn)
+                    self._run_async(tr('正在重载 Clash 配置...'), reload_vpn)
+                elif self.cfg_idx == 1:
+                    self._run_async(tr('正在拉取订阅更新...'), update_subscription)
                 else:
-                    self._run_async("正在拉取订阅更新...", update_subscription)
+                    self.toggle_language()
 
         return True
 
@@ -450,7 +467,7 @@ class ClashAPUI:
         # --- Tab Bar (25..44) ---
         draw.rectangle((0, 25, W, 44), fill=TAB_BG)
         draw.line((0, 44, W, 44), fill=BORDER)
-        tabs = ["1 总览", "2 节点", "3 设备", "4 配置"]
+        tabs = [tr('1 总览'), tr('2 节点'), tr('3 设备'), tr('4 配置')]
         tab_w = W // 4
         for i, label in enumerate(tabs):
             x0 = i * tab_w
@@ -476,7 +493,7 @@ class ClashAPUI:
 
         # --- Toast Overlay ---
         if self.toast_msg and time.monotonic() < self.toast_until:
-            msg = truncate_text(draw, self.toast_msg, self.fonts.small, W - 28)
+            msg = truncate_text(draw, translate(self.toast_msg), self.fonts.small, W - 28)
             tw = int(draw.textlength(msg, font=self.fonts.small))
             bw = tw + 18
             bx = (W - bw) // 2
@@ -486,14 +503,33 @@ class ClashAPUI:
         # --- Bottom Keybind Hint Bar (153..170) ---
         draw.rectangle((0, 153, W, H), fill=HEADER_BG)
         draw.line((0, 153, W, 153), fill=BORDER)
+        lang_hint = "L:中文" if get_lang() == "en" else "L:EN"
+        lang_w = int(draw.textlength(lang_hint, font=self.fonts.tiny))
+        lang_x = W - lang_w - 7
+        draw.text((lang_x, 155), lang_hint, font=self.fonts.tiny, fill=ACCENT)
+        available = lang_x - 13
         if self.tab == 1:
-            hint = "Z/C:切页 F/X:上下 Enter:选节点 T:测速 G:切组 Esc:退" if st.get("vpn_on") else "Z/C:切页 F/X:上下 Enter:启动代理 G:切组 Esc:退"
+            if get_lang() == "en":
+                hint = "Z/C:Tab  F/X:Move  Enter:Select  T:Test  G:Group  Esc:Exit" if st.get("vpn_on") else "Z/C:Tab  F/X:Move  Enter:Start  G:Group  Esc:Exit"
+                if draw.textlength(hint, font=self.fonts.tiny) > available:
+                    hint = hint.replace("  ", " ")
+            else:
+                hint = "Z/C:切页 F/X:上下 Enter:选节点 T:测速 G:切组 Esc:退" if st.get("vpn_on") else "Z/C:切页 F/X:上下 Enter:启动代理 G:切组 Esc:退"
         elif self.tab == 2:
-            hint = "Z/C:切页  F/X:滚动已连设备  R:刷新  Esc:退出"
+            hint = "Z/C:Tab  F/X:Move  R:Refresh  Esc:Exit" if get_lang() == "en" else "Z/C:切页  F/X:滚动已连设备  R:刷新  Esc:退出"
         else:
-            hint = "Z/C:切页  F/X:上下  Enter:切换/确认  R:刷新  Esc:退出"
-        hint = truncate_text(draw, hint, self.fonts.tiny, W - 12)
-        draw.text((7, 155), hint, font=self.fonts.tiny, fill=DIM)
+            hint = "Z/C:Tab  F/X:Move  Enter:OK  R:Refresh  Esc:Exit" if get_lang() == "en" else "Z/C:切页  F/X:上下  Enter:切换/确认  R:刷新  Esc:退出"
+        if draw.textlength(hint, font=self.fonts.tiny) > available:
+            hint = hint.replace("  ", " ")
+        if draw.textlength(hint, font=self.fonts.tiny) > available and self.tab == 1:
+            hint = hint.replace(" Esc:Exit", "").replace(" Esc:退", "")
+        if draw.textlength(hint, font=self.fonts.tiny) > available:
+            if get_lang() == "en":
+                hint = "Z/C:Tab F/X:Move Enter:OK R:Refresh Esc:Exit"
+            else:
+                hint = "Z/C:切页 F/X:上下 Enter:确认 R:刷新 Esc:退出"
+        hint = truncate_text(draw, hint, self.fonts.tiny, available)
+        draw.text((7, 155), hint, font=self.fonts.tiny, fill=MUTED)
 
         return img
 
@@ -502,35 +538,35 @@ class ClashAPUI:
         ap_on = bool(st.get("ap_on"))
         web_on = bool(st.get("web_on"))
         mode_key = str(st.get("mode", "rule")).lower()
-        mode_txt = MODE_LABELS.get(mode_key, mode_key)
+        mode_txt = tr(MODE_LABELS.get(mode_key, mode_key))
         spd = f"↑{format_speed(int(st.get('up_bps', 0)))} ↓{format_speed(int(st.get('down_bps', 0)))}"
 
         rows = [
             (
-                "Clash Meta 代理",
-                spd if vpn_on else "点击启动",
-                "已开启" if vpn_on else "已关闭",
+                tr('Clash Meta 代理'),
+                spd if vpn_on else tr('点击启动'),
+                tr('已开启') if vpn_on else tr('已关闭'),
                 GREEN if vpn_on else MUTED,
                 GREEN_BG if vpn_on else SLATE_BG,
             ),
             (
-                "Wi-Fi 热点 (AP)",
-                f"{st.get('ap_ssid', 'CardputerAP')} ({st.get('ap_clients', 0)}台)" if ap_on else str(st.get("ap_ssid", "CardputerAP")),
-                "已开启" if ap_on else "已关闭",
+                tr('Wi-Fi 热点 (AP)'),
+                (str(st.get('ap_ssid', 'CardputerAP')) + " (" + str(st.get('ap_clients', 0)) + (" dev)" if get_lang() == "en" else "台)")) if ap_on else str(st.get("ap_ssid", "CardputerAP")),
+                tr('已开启') if ap_on else tr('已关闭'),
                 ACCENT if ap_on else MUTED,
                 BLUE_BG if ap_on else SLATE_BG,
             ),
             (
-                "代理模式",
+                tr('代理模式'),
                 "",
                 mode_txt,
                 AMBER if mode_key == "global" else (GREEN if mode_key == "rule" else MUTED),
                 SLATE_BG,
             ),
             (
-                "Web 管理页",
+                tr('Web 管理页'),
                 f"{st.get('primary_ip', '10.42.0.1')}:{st.get('web_port', 8088)}",
-                "运行" if web_on else "停止",
+                tr('运行') if web_on else tr('停止'),
                 GREEN if web_on else RED,
                 GREEN_BG if web_on else SLATE_BG,
             ),
@@ -557,7 +593,8 @@ class ClashAPUI:
             draw_pill(draw, px, y + 2, pill_txt, self.fonts.tiny, pill_bg, pill_fg, pad_x=5, h=15)
 
             if sub:
-                max_sw = px - 122
+                label_end = 14 + int(draw.textlength(label, font=self.fonts.body)) + 6
+                max_sw = px - max(122, label_end + 6)
                 if max_sw > 24:
                     sub_t = truncate_text(draw, sub, self.fonts.tiny, max_sw)
                     sw = int(draw.textlength(sub_t, font=self.fonts.tiny))
@@ -568,15 +605,15 @@ class ClashAPUI:
         draw.rounded_rectangle((6, 134, W - 6, 151), radius=4, fill=HEADER_BG, outline=BORDER, width=1)
         ips = list(st.get("local_ips") or [])
         x = 11
-        draw.text((x, 136), "本机", font=self.fonts.tiny, fill=MUTED)
-        x += int(draw.textlength("本机", font=self.fonts.tiny)) + 6
-        clients_txt = f"已连 {len(st.get('ap_client_list') or []) if ap_on else 0}台"
+        draw.text((x, 136), tr('本机'), font=self.fonts.tiny, fill=MUTED)
+        x += int(draw.textlength(tr('本机'), font=self.fonts.tiny)) + 6
+        clients_txt = tr('已连 {0}台', len(st.get('ap_client_list') or []) if ap_on else 0)
         cw = int(draw.textlength(clients_txt, font=self.fonts.tiny))
         right_limit = W - 12 - cw - 8
         if not ips:
-            draw.text((x, 136), "无网络 IP", font=self.fonts.tiny, fill=DIM)
+            draw.text((x, 136), tr('无网络 IP'), font=self.fonts.tiny, fill=DIM)
         for it in ips:
-            seg_label = str(it.get("label", it.get("iface", "")))
+            seg_label = tr(str(it.get("label", it.get("iface", ""))))
             seg_ip = str(it.get("ip", ""))
             lw = int(draw.textlength(seg_label, font=self.fonts.tiny))
             iw = int(draw.textlength(seg_ip, font=self.fonts.tiny))
@@ -592,11 +629,11 @@ class ClashAPUI:
         vpn_on = bool(st.get("vpn_on"))
         if not groups:
             if not st.get("has_user_config"):
-                self._render_empty_box(draw, "尚未导入订阅", f"浏览器访问 http://{st.get('primary_ip')}:{st.get('web_port')} 导入订阅")
+                self._render_empty_box(draw, tr('尚未导入订阅'), tr('浏览器访问 http://{0}:{1} 导入订阅', st.get('primary_ip'), st.get('web_port')))
             elif not vpn_on:
-                self._render_empty_box(draw, "Clash Meta 未启动", "按 Enter 启动代理后显示节点")
+                self._render_empty_box(draw, tr('Clash Meta 未启动'), tr('按 Enter 启动代理后显示节点'))
             else:
-                self._render_empty_box(draw, "订阅中没有可用节点", "请在网页管理页检查订阅内容或重新更新")
+                self._render_empty_box(draw, tr('订阅中没有可用节点'), tr('请在网页管理页检查订阅内容或重新更新'))
             return
         if self.group_idx >= len(groups):
             self.group_idx = 0
@@ -607,13 +644,13 @@ class ClashAPUI:
 
         # Group header (y: 47..63)
         if not vpn_on:
-            gtitle = f"代理未启动 · 配置中 {len(nodes)} 个节点 · Enter 启动"
+            gtitle = tr('代理未启动 · 配置中 {0} 个节点 · Enter 启动', len(nodes))
             draw.text((8, 47), truncate_text(draw, gtitle, self.fonts.small, 304), font=self.fonts.small, fill=AMBER)
         else:
             gtype = str(g.get("type", ""))
-            auto = "" if g.get("selectable", True) else " 自动"
-            gtitle = f"组: {g['name']}{auto}  ({min(self.node_idx + 1, max(1, len(nodes)))}/{len(nodes)})"
-            right = f"G 切组 {self.group_idx + 1}/{len(groups)}" if len(groups) > 1 else gtype
+            auto = "" if g.get("selectable", True) else tr(' 自动')
+            gtitle = tr('组: {0}{1}  ({2}/{3})', g['name'], auto, min(self.node_idx + 1, max(1, len(nodes))), len(nodes))
+            right = tr('G 切组 {0}/{1}', self.group_idx + 1, len(groups)) if len(groups) > 1 else gtype
             rw = int(draw.textlength(right, font=self.fonts.tiny))
             draw.text((W - rw - 8, 48), right, font=self.fonts.tiny, fill=MUTED)
             draw.text((8, 47), truncate_text(draw, gtitle, self.fonts.small, W - rw - 24), font=self.fonts.small, fill=ACCENT)
@@ -647,7 +684,7 @@ class ClashAPUI:
             if delay is None:
                 d_txt, d_col = "--", DIM
             elif delay == 0:
-                d_txt, d_col = "超时", RED
+                d_txt, d_col = tr('超时'), RED
             elif delay < 120:
                 d_txt, d_col = f"{delay}ms", GREEN
             elif delay < 260:
@@ -670,15 +707,15 @@ class ClashAPUI:
 
         # --- 本机 IP block (y 47..84) ---
         draw.rounded_rectangle((6, 47, W - 6, 84), radius=5, fill=ROW_BG, outline=BORDER, width=1)
-        draw.text((12, 48), "本机 IP", font=self.fonts.tiny, fill=ACCENT)
+        draw.text((12, 48), tr('本机 IP'), font=self.fonts.tiny, fill=ACCENT)
         if not ips:
-            draw.text((12, 64), "暂无网络连接（未获取到 IP）", font=self.fonts.small, fill=DIM)
+            draw.text((12, 64), tr('暂无网络连接（未获取到 IP）'), font=self.fonts.small, fill=DIM)
         else:
             shown = ips[:2]
             col_w = (W - 24) // max(1, len(shown))
             for i, it in enumerate(shown):
                 cx = 12 + i * col_w
-                label = f"{it.get('label', '')} {it.get('iface', '')}"
+                label = f"{tr(it.get('label', ''))} {it.get('iface', '')}"
                 lab_col = ACCENT if it.get("kind") == "ap" else (GREEN if it.get("kind") == "ethernet" else MUTED)
                 draw.text((cx, 60), truncate_text(draw, label, self.fonts.tiny, col_w - 6), font=self.fonts.tiny, fill=lab_col)
                 draw.text((cx, 70), str(it.get("ip", "")), font=self.fonts.body, fill=TEXT)
@@ -690,7 +727,7 @@ class ClashAPUI:
         # --- 已连设备 header (y 87..100) ---
         if self.dev_idx >= len(clients):
             self.dev_idx = max(0, len(clients) - 1)
-        title = f"已连设备 ({len(clients)})" if ap_on else "已连设备 (热点未开启)"
+        title = tr('已连设备 ({0})', len(clients)) if ap_on else tr('已连设备 (热点未开启)')
         draw.text((8, 87), title, font=self.fonts.small, fill=ACCENT if ap_on else MUTED)
         if clients:
             pos = f"{self.dev_idx + 1}/{len(clients)}"
@@ -698,10 +735,10 @@ class ClashAPUI:
             draw.text((W - pw - 8, 88), pos, font=self.fonts.tiny, fill=MUTED)
 
         if not ap_on:
-            draw.text((12, 112), "开启 Wi-Fi 热点后，这里显示已连接设备的 IP", font=self.fonts.tiny, fill=DIM)
+            draw.text((12, 112), tr('开启 Wi-Fi 热点后，这里显示已连接设备的 IP'), font=self.fonts.tiny, fill=DIM)
             return
         if not clients:
-            draw.text((12, 112), "暂无设备连接热点", font=self.fonts.small, fill=DIM)
+            draw.text((12, 112), tr('暂无设备连接热点'), font=self.fonts.small, fill=DIM)
             return
 
         visible = 3
@@ -723,7 +760,7 @@ class ClashAPUI:
                 outline=ACCENT if sel else BORDER,
                 width=1,
             )
-            ip = c.get("ip") or "未分配 IP"
+            ip = c.get("ip") or tr('未分配 IP')
             draw.text((12, y + 1), ip, font=self.fonts.small, fill=TEXT if c.get("ip") else AMBER)
             host = c.get("hostname") or ""
             mac = c.get("mac") or ""
@@ -745,48 +782,50 @@ class ClashAPUI:
 
     def _render_config(self, draw: ImageDraw.ImageDraw, st: dict[str, Any]) -> None:
         # Info panel (y: 48..104)
-        draw.rounded_rectangle((6, 48, W - 6, 106), radius=5, fill=ROW_BG, outline=BORDER, width=1)
+        draw.rounded_rectangle((6, 47, W - 6, 91), radius=5, fill=ROW_BG, outline=BORDER, width=1)
         lines = [
-            (f"热点: {st.get('ap_ssid', 'CardputerAP')}", f"密码: {st.get('ap_password', 'cardputer')}"),
-            (f"AP IP: {st.get('ap_ip', '10.42.0.1')} ({st.get('ap_clients', 0)}台)", f"上行: {st.get('upstream', 'none')}"),
+            (tr('热点: {0}', st.get('ap_ssid', 'CardputerAP')), tr('密码: {0}', st.get('ap_password', 'cardputer'))),
+            (tr('AP IP: {0} ({1}台)', st.get('ap_ip', '10.42.0.1'), st.get('ap_clients', 0)), tr('上行: {0}', st.get('upstream', 'none'))),
             (
-                f"管理页: http://{st.get('primary_ip', '10.42.0.1')}:{st.get('web_port', 8088)}",
-                "已导入订阅" if st.get("has_user_config") else "未导入订阅",
+                tr('管理页: http://{0}:{1}', st.get('primary_ip', '10.42.0.1'), st.get('web_port', 8088)),
+                tr('已导入订阅') if st.get("has_user_config") else tr('未导入订阅'),
             ),
         ]
-        y = 52
+        y = 49
         for left, right in lines:
-            draw.text((12, y), truncate_text(draw, left, self.fonts.tiny, 185), font=self.fonts.tiny, fill=TEXT)
             rw = int(draw.textlength(right, font=self.fonts.tiny))
-            rcol = GREEN if right == "已导入订阅" else (AMBER if right == "未导入订阅" else MUTED)
+            left_w = min(185, W - rw - 12 - 12 - 6) if get_lang() == "en" else 185
+            draw.text((12, y), truncate_text(draw, left, self.fonts.tiny, left_w), font=self.fonts.tiny, fill=TEXT)
+            rcol = GREEN if right == tr("已导入订阅") else (AMBER if right == tr("未导入订阅") else MUTED)
             draw.text((W - rw - 12, y), right, font=self.fonts.tiny, fill=rcol)
-            y += 17
+            y += 14
 
         # Action buttons (y: 110..150)
         actions = [
-            ("重载 Clash 运行配置", "重新生成 TUN 配置并热重载"),
+            (tr('重载 Clash 运行配置'), tr('重新生成 TUN 配置并热重载')),
             (
-                "更新订阅链接",
-                f"上次: {st.get('sub_updated_at')}" if st.get("sub_updated_at") else "请先在 Web 页填写订阅 URL",
+                tr('更新订阅链接'),
+                tr('上次: {0}', st.get('sub_updated_at')) if st.get("sub_updated_at") else tr('请先在 Web 页填写订阅 URL'),
             ),
         ]
-        y = 110
+        actions.append((tr("语言"), tr("Enter 切换到 English")))
+        y = 94
         for idx, (title, desc) in enumerate(actions):
             sel = idx == self.cfg_idx
             draw.rounded_rectangle(
-                (6, y, W - 6, y + 18),
+                (6, y, W - 6, y + 17),
                 radius=4,
                 fill=ROW_SEL if sel else ROW_BG,
                 outline=ACCENT if sel else BORDER,
                 width=1,
             )
             if sel:
-                draw.rectangle((6, y + 2, 9, y + 16), fill=ACCENT)
-            draw.text((14, y + 2), title, font=self.fonts.small, fill=TEXT)
+                draw.rectangle((6, y + 2, 9, y + 15), fill=ACCENT)
+            draw.text((14, y + 1), title, font=self.fonts.small, fill=TEXT)
             dt = truncate_text(draw, desc, self.fonts.tiny, 165)
             dw = int(draw.textlength(dt, font=self.fonts.tiny))
-            draw.text((W - dw - 12, y + 3), dt, font=self.fonts.tiny, fill=MUTED)
-            y += 21
+            draw.text((W - dw - 12, y + 2), dt, font=self.fonts.tiny, fill=MUTED)
+            y += 19
 
     def _render_empty_box(self, draw: ImageDraw.ImageDraw, title: str, sub: str) -> None:
         draw.rounded_rectangle((12, 62, W - 12, 134), radius=6, fill=ROW_BG, outline=BORDER, width=1)
@@ -833,11 +872,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="clashap-ui", description="Z0_ClashAP 320x170 LCD UI")
     parser.add_argument("--preview", metavar="PNG_PATH", help="Render Dashboard preview to PNG and exit")
     parser.add_argument("--preview-tab", type=int, default=0, choices=[0, 1, 2, 3], help="Tab index for --preview")
-    parser.add_argument("--preview-all", metavar="DIR", help="Render all 3 tab previews into DIR")
+    parser.add_argument("--preview-all", metavar="DIR", help="Render all 4 tab previews into DIR")
+    parser.add_argument("--lang", choices=["zh", "en"], help="Language for preview rendering (does not save)")
     args = parser.parse_args(argv)
 
     if args.preview or args.preview_all:
         app = ClashAPUI(preview=True)
+        if args.lang:
+            i18n.set_preview_lang(args.lang)
         app.load_sample_data()
         if args.preview_all:
             out_dir = Path(args.preview_all)
