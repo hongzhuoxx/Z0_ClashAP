@@ -835,9 +835,94 @@ class ClashAPUI:
         sw = int(draw.textlength(sub_t, font=self.fonts.tiny))
         draw.text(((W - sw) // 2, 102), sub_t, font=self.fonts.tiny, fill=MUTED)
 
+    def render_language_picker(self, selected: int, error: str = "") -> Image.Image:
+        img = Image.new("RGB", (W, H), BG)
+        draw = ImageDraw.Draw(img)
+        draw.rectangle((0, 0, W, 24), fill=HEADER_BG)
+        draw.line((0, 24, W, 24), fill=BORDER)
+        draw.text((8, 4), "Z0_ClashAP", font=self.fonts.title, fill=ACCENT)
+
+        def center(y: int, text: str, font: Any, fill: Any) -> None:
+            text = truncate_text(draw, text, font, W - 16)
+            tw = int(draw.textlength(text, font=font))
+            draw.text(((W - tw) // 2, y), text, font=font, fill=fill)
+
+        center(32, "选择语言 / Choose language", self.fonts.title, TEXT)
+        for i, (label, sub) in enumerate((("中文", "Chinese"), ("English", "英文"))):
+            x0 = 14 + i * 150
+            x1 = x0 + 142
+            sel = i == selected
+            draw.rounded_rectangle(
+                (x0, 57, x1, 130), radius=7,
+                fill=ROW_SEL if sel else ROW_BG,
+                outline=ACCENT if sel else BORDER,
+                width=2 if sel else 1,
+            )
+            for y, text, font, fill in (
+                (75, label, self.fonts.title, TEXT if sel else MUTED),
+                (99, sub, self.fonts.small, ACCENT if sel else DIM),
+            ):
+                tw = int(draw.textlength(text, font=font))
+                draw.text((x0 + (x1 - x0 - tw) // 2, y), text, font=font, fill=fill)
+
+        center(135, error or "之后可按 L 切换 / Press L later to change", self.fonts.tiny, RED if error else MUTED)
+        draw.rectangle((0, 153, W, H), fill=HEADER_BG)
+        draw.line((0, 153, W, 153), fill=BORDER)
+        hint = "F/X/Z/C:选择 Select  Enter:确认 OK  Esc:中文"
+        center(155, hint, self.fonts.tiny, MUTED)
+        return img
+
+    def choose_initial_language(self, fb: Any, kbd: Any) -> bool:
+        """Return False if the user exits before choosing."""
+        if self.preview or i18n.has_saved_lang():
+            return True
+        selected = 0
+        error = ""
+        while True:
+            # The web UI may have saved a choice while this screen was open.
+            if i18n.has_saved_lang():
+                return True
+            fb.blit_pil(self.render_language_picker(selected, error))
+            key = kbd.read_key(timeout=0.25)
+            if not key:
+                continue
+            if key == "QUIT":
+                return False
+            if key == "ESC":
+                # Continue in Chinese for this session without saving a choice.
+                return True
+            if key in ("UP", "LEFT"):
+                selected = (selected - 1) % 2
+                error = ""
+            elif key in ("DOWN", "RIGHT", "TAB", "LANG"):
+                selected = (selected + 1) % 2
+                error = ""
+            elif key in ("TAB1", "TAB2"):
+                selected = 0 if key == "TAB1" else 1
+                error = ""
+            elif key in ("ENTER", "SPACE"):
+                try:
+                    i18n.save_lang("zh" if selected == 0 else "en")
+                    return True
+                except OSError as exc:
+                    error = f"保存失败 / Save failed: {exc}"
+
     def run(self) -> int:
         fb = Framebuffer("/dev/fb0")
         kbd = KeyboardInput()
+        try:
+            proceed = self.choose_initial_language(fb, kbd)
+        except KeyboardInterrupt:
+            proceed = False
+        except Exception:
+            kbd.close()
+            fb.close()
+            raise
+        if not proceed:
+            self._stop = True
+            kbd.close()
+            fb.close()
+            return 0
         self.refresh_data()
         last_poll = time.monotonic()
 

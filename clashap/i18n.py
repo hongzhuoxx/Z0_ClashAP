@@ -242,6 +242,15 @@ def language_path():
     return config.CONFIG_DIR / "language.json"
 
 
+def has_saved_lang() -> bool:
+    """An existing language file means the user has already chosen a language."""
+    try:
+        language_path().lstat()
+        return True
+    except FileNotFoundError:
+        return False
+
+
 def get_lang() -> str:
     if _preview_lang in LANGS:
         return str(_preview_lang)

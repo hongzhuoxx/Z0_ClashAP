@@ -190,6 +190,20 @@ HTML_PAGE = """<!DOCTYPE html>
 
 <div id="toast" class="toast"></div>
 
+
+<div id="languagePicker" data-no-i18n style="display:none;position:fixed;inset:0;z-index:200;background:rgba(3,7,18,.82);align-items:center;justify-content:center;padding:16px">
+  <div role="dialog" aria-modal="true" aria-labelledby="languagePickerTitle" style="width:100%;max-width:360px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px;text-align:center">
+    <h2 id="languagePickerTitle" style="font-size:19px;margin:0 0 18px">选择语言 / Choose language</h2>
+    <div style="display:flex;gap:10px">
+      <button id="chooseZh" type="button" class="primary" style="flex:1;padding:16px 8px;font-size:16px" onclick="chooseInitialLanguage('zh')">中文</button>
+      <button id="chooseEn" type="button" class="primary" style="flex:1;padding:16px 8px;font-size:16px" onclick="chooseInitialLanguage('en')">English</button>
+    </div>
+    <p id="languagePickerError" role="alert" style="display:none;color:#fca5a5;font-size:12px"></p>
+    <p style="margin:16px 0 0;color:var(--muted);font-size:12px">之后可随时切换<br>You can change this later</p>
+    <button type="button" style="margin-top:12px;font-size:12px" onclick="skipInitialLanguage()">暂用中文 / Use Chinese for now</button>
+  </div>
+</div>
+
 <script>
 const I18N = __CLASHAP_I18N__;
 let currentLang = I18N.lang;
@@ -265,19 +279,57 @@ async function toggleLanguage() {
     const d = await r.json();
     if (!r.ok || !d.ok) throw new Error(translate(d.message || '操作失败'));
     applyLanguage(d.language);
+    showLanguagePicker(false);
   } catch(e) {
     if (typeof toast === 'function') toast(tr('保存语言设置失败: {0}', e.message || e));
   } finally {
     languageSaving = false;
   }
 }
+let initialLanguageSkipped = false;
+function showLanguagePicker(show) {
+  document.getElementById('languagePicker').style.display = show && !initialLanguageSkipped ? 'flex' : 'none';
+  const wrap = document.querySelector('.wrap');
+  if (wrap) wrap.inert = show && !initialLanguageSkipped;
+}
+function skipInitialLanguage() {
+  initialLanguageSkipped = true;
+  showLanguagePicker(false);
+}
+async function chooseInitialLanguage(lang) {
+  if (languageSaving) return;
+  languageSaving = true;
+  languageRevision++;
+  const error = document.getElementById('languagePickerError');
+  error.style.display = 'none';
+  try {
+    const r = await fetch('/api/language', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({language:lang})
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.message || 'Failed');
+    applyLanguage(d.language);
+    showLanguagePicker(false);
+  } catch(e) {
+    error.textContent = '保存失败 / Save failed: ' + (e.message || e);
+    error.style.display = 'block';
+  } finally {
+    languageSaving = false;
+  }
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('languagePicker').style.display !== 'none') {
+    skipInitialLanguage();
+  }
+});
 async function syncLanguage() {
   if (languageSaving) return;
   const revision = languageRevision;
   try {
     const r = await fetch('/api/language', {cache:'no-store'});
     const d = await r.json();
-    if (!languageSaving && revision === languageRevision && r.ok) applyLanguage(d.language);
+    if (!languageSaving && revision === languageRevision && r.ok) { applyLanguage(d.language); showLanguagePicker(d.chosen === false); }
   } catch(e) {}
 }
 </script>
@@ -465,6 +517,7 @@ window.onLanguageChanged = () => {
   refresh();
 };
 applyLanguage(currentLang, false);
+showLanguagePicker(I18N.chosen === false);
 refresh();
 setInterval(refresh, 5000);
 setInterval(syncLanguage, 1500);
@@ -502,6 +555,7 @@ class ClashAPWebHandler(BaseHTTPRequestHandler):
         if path == "/" or path == "/index.html":
             catalog = i18n.web_catalog()
             catalog["lang"] = i18n.get_lang()
+            catalog["chosen"] = i18n.has_saved_lang()
             embedded = json.dumps(catalog, ensure_ascii=False).replace("<", "\\u003c")
             body = HTML_PAGE.replace("__CLASHAP_I18N__", embedded).encode("utf-8")
             self.send_response(200)
@@ -512,7 +566,7 @@ class ClashAPWebHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/language":
-            self._send_json(200, {"ok": True, "language": i18n.get_lang()})
+            self._send_json(200, {"ok": True, "language": i18n.get_lang(), "chosen": i18n.has_saved_lang()})
             return
 
         if path == "/api/status":
